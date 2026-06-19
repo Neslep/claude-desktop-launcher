@@ -102,6 +102,34 @@ child process:
 # the directory is created if missing.
 ```
 
+## Git workflow
+
+Two long-lived branches.
+
+```
+feature/* ──┐
+bug/*    ──→  develop  →  PR → develop (merged)  →  PR → master
+hotfix/* ──────────────────────────────────────→  PR → master
+                                                        ↓
+                                          develop ← auto-synced by sync-develop.yml
+```
+
+| Branch type | Base branch | PR target | When to use |
+|---|---|---|---|
+| `feature/short-description` | `develop` | `develop` | New feature |
+| `bug/short-description` | `develop` | `develop` | Non-urgent fix |
+| `hotfix/short-description` | `master` | `master` | Urgent fix |
+
+- **`master` is the stable branch — never commit directly.** Feature/bug work goes through
+  `develop`; merge `develop → master` to release. Hotfixes branch from `master` and PR straight to
+  it; `develop` picks them up via `sync-develop.yml` (merges `master → develop` after every push to
+  `master`). There is no deploy — `master` is just the published, stable state.
+- `ci.yml` runs **PSScriptAnalyzer** (errors only) on pushes to `develop` and PRs to `master`.
+- Merge with **merge commits** (no squash/rebase). Personal repo — set the identity locally
+  (`git config --local user.name "Neslep"`, `git config --local user.email "kbtorgan@gmail.com"`).
+  Every commit is authored **and** committed by `Neslep <kbtorgan@gmail.com>`. Do not add
+  `Co-Authored-By` trailers or any other co-author / AI attribution to commit messages or PRs.
+
 ## Out of scope
 
 - Codex / other apps (this repo is Claude-only by design).

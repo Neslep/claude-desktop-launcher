@@ -79,6 +79,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _runTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = ScanRunningAsync(); };
         _usageTimer = new DispatcherTimer { Interval = UsageInterval };
         _usageTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = RefreshUsageAsync(); };
+        // Sign-in / sign-out / account switch in any profile: re-read that profile and re-check sync, also from the tray.
+        _loginTimer = new DispatcherTimer { Interval = LoginPollInterval };
+        _loginTimer.Tick += (_, _) => _ = CheckLoginsAsync();
+        _loginTimer.Start();
+        _syncRecheckTimer = new DispatcherTimer { Interval = SyncRecheckDelay };
+        _syncRecheckTimer.Tick += (_, _) =>
+        {
+            _syncRecheckTimer.Stop();
+            if (!SyncBusy && _syncDialog is null) _ = RunPreviewAsync();
+            else _syncRecheckTimer.Start(); // try again once the current sync work is done
+        };
 
         _recheckTimer = new DispatcherTimer { Interval = RecheckDelay };
         _recheckTimer.Tick += (_, _) => { _recheckTimer.Stop(); RecheckScreen(); };
@@ -240,6 +251,53 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = RefreshUsageAsync();
+
+    // ───────────────────────── login changes ─────────────────────────
+
+    private static readonly TimeSpan LoginPollInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SyncRecheckDelay = TimeSpan.FromSeconds(15);
+    private readonly DispatcherTimer _loginTimer;
+    private readonly DispatcherTimer _syncRecheckTimer;
+    private readonly Dictionary<string, string> _loginPrints = new(StringComparer.OrdinalIgnoreCase);
+    private bool _checkingLogins;
+
+    /// <summary>Reads each profile's login fingerprint (config.json only, no API). The first round just records them;
+    /// afterwards a change means sign-in, sign-out, account switch or token refresh → refresh that row's usage, email
+    /// and plan, and re-run the sync preview shortly after (a new account's session folder appears a bit later).</summary>
+    private async Task CheckLoginsAsync()
+    {
+        if (_checkingLogins || Rows.Count == 0) return;
+        _checkingLogins = true;
+        try
+        {
+            var rows = Rows.ToList();
+            var prints = await Task.Run(() => rows.Select(r =>
+            {
+                var dir = DataDirResolver.Resolve(r.Config, Paths.AppData, Paths.LocalAppData);
+                return (row: r, print: dir is null ? null : LoginWatch.Fingerprint(dir));
+            }).ToList());
+            var changed = false;
+            foreach (var (row, print) in prints)
+            {
+                if (print is null) continue; // unreadable this round (mid-write): try again next tick
+                var key = row.Config.LaunchDir;
+                if (_loginPrints.TryGetValue(key, out var old) && old != print)
+                {
+                    Log.Write($"login change [{row.Name}]");
+                    changed = true;
+                    if (!row.Refreshing)
+                    {
+                        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                        await RefreshOneAsync(row, cts.Token);
+                    }
+                }
+                _loginPrints[key] = print;
+            }
+            if (changed) { _syncRecheckTimer.Stop(); _syncRecheckTimer.Start(); }
+        }
+        catch (Exception ex) { Log.Write($"login check failed: {ex.GetType().Name}"); }
+        finally { _checkingLogins = false; }
+    }
 
     // ───────────────────────── running state ─────────────────────────
 

@@ -5,7 +5,9 @@ using ClaudeLauncher.Core.Profiles;
 
 namespace ClaudeLauncher.Core.Usage;
 
-public enum UsageStatus { Fresh, Stale, Unavailable }
+/// <summary>SignedOut = the API rejected the profile's token (HTTP 401): the account was logged out or the session
+/// revoked. Old numbers must not be shown as if current; cached email/plan may still identify the row.</summary>
+public enum UsageStatus { Fresh, Stale, Unavailable, SignedOut }
 
 public record ProfileUsage(UsageStatus Status, UsageReading? Reading, string? Reason);
 
@@ -46,6 +48,8 @@ public class UsageService
             var dataDir = DataDirResolver.Resolve(p, _appData, _localAppData);
             if (dataDir is null)
                 reason = "không tìm thấy thư mục dữ liệu";
+            else if (!await Task.Run(() => LoginWatch.HasTokenCache(dataDir), ct).ConfigureAwait(false))
+                return SignedOut(p, "chưa đăng nhập");
             else
             {
                 var token = await Task.Run(() => TokenCacheParser.ReadFromDataDir(dataDir, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct)
@@ -63,6 +67,10 @@ public class UsageService
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (HttpRequestException h) when (h.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            return SignedOut(p, "đã đăng xuất (HTTP 401)");
+        }
         catch (Exception ex)
         {
             reason = ex switch
@@ -76,9 +84,21 @@ public class UsageService
 
         Log.Write($"usage [{p.Name}]: {reason}");
         var cached = GetCached(p);
+        // A transient error (429, timeout…) must not hide a sign-out we already saw: keep saying "đã đăng xuất"
+        // until a successful read clears it.
+        if (cached is { SignedOut: true }) return new ProfileUsage(UsageStatus.SignedOut, cached, reason);
         return cached is not null
             ? new ProfileUsage(UsageStatus.Stale, cached, reason)
             : new ProfileUsage(UsageStatus.Unavailable, null, reason);
+    }
+
+    /// <summary>Remembers the sign-out on the cached reading (survives restarts) and reports it.</summary>
+    private ProfileUsage SignedOut(ProfileConfig p, string reason)
+    {
+        Log.Write($"usage [{p.Name}]: {reason}");
+        var cached = GetCached(p);
+        if (cached is not null && !cached.SignedOut) Store(p.LaunchDir, cached = cached with { SignedOut = true });
+        return new ProfileUsage(UsageStatus.SignedOut, cached, reason);
     }
 
     /// <summary>Profile call failed → keep cached email/plan for the same account (spec 7.3b).</summary>

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace ClaudeLauncher.Core.Usage;
 
 public record UsageReading(string AccountUuid, string? Email, double UsedPct, DateTimeOffset? ResetsAt,
-                           DateTimeOffset ReadAt, string? Plan = null);
+                           DateTimeOffset ReadAt, string? Plan = null, bool SignedOut = false);
 
 public record AccountProfile(string? Email, string? Plan);
 

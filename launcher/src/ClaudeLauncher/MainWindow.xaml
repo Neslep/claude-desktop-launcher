@@ -93,6 +93,14 @@
                             </Border>
                         </StackPanel>
 
+                        <!-- token rejected (HTTP 401): never show the old numbers as current -->
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0"
+                                    Visibility="{Binding IsSignedOut, Converter={StaticResource BoolVis}}"
+                                    ToolTip="Anthropic từ chối phiên đăng nhập của profile này. Mở nó và đăng nhập lại.">
+                            <TextBlock Text="Đã đăng xuất" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}" />
+                            <TextBlock Text="mở để đăng nhập lại" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+
                         <Grid Grid.Column="3" VerticalAlignment="Center">
                             <Button Content="Mở" Style="{StaticResource SecondaryButton}" MinWidth="72" Click="OnRowAction"
                                     IsEnabled="{Binding DataContext.CanLaunch, RelativeSource={RelativeSource AncestorType=Window}}"

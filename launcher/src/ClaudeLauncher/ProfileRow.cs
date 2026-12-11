@@ -70,9 +70,12 @@ public sealed class ProfileRow : INotifyPropertyChanged
     }
 
     private void RaiseUsage() => Raise(nameof(HasUsage), nameof(PctText), nameof(ResetText), nameof(UsedWidth),
-        nameof(RestWidth), nameof(Level), nameof(DetailText), nameof(StaleText), nameof(HasStale), nameof(DetailLine), nameof(Plan), nameof(HasPlan));
+        nameof(RestWidth), nameof(Level), nameof(DetailText), nameof(StaleText), nameof(HasStale), nameof(DetailLine), nameof(Plan), nameof(HasPlan),
+        nameof(IsSignedOut));
 
-    public bool HasUsage => _reading is not null;
+    /// <summary>The API rejected this profile's token: hide the old numbers, say so, keep email/plan.</summary>
+    public bool IsSignedOut => _status == UsageStatus.SignedOut || (_status is null && _reading?.SignedOut == true);
+    public bool HasUsage => _reading is not null && !IsSignedOut;
     public string PctText => _reading is null ? "" : UsageFormat.Pct(_reading.UsedPct);
     public string ResetText => UsageFormat.Reset(_reading?.ResetsAt, TimeZoneInfo.Local);
     private double Pct => Math.Clamp(_reading?.UsedPct ?? 0, 0, 100);
@@ -87,6 +90,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
     {
         get
         {
+            if (_reading is null && IsSignedOut) return "";
             if (_reading is null)
                 return _status is null ? "đang đọc hạn mức…" : "chưa đọc được hạn mức · mở Claude này một lần";
             var email = _reading.Email;
@@ -111,6 +115,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
         {
             var email = _reading?.Email;
             var who = string.IsNullOrEmpty(email) ? "" : "  ·  " + IdentityMask.Email(email, _hideIdentity);
+            if (IsSignedOut) who += "  ·  đã đăng xuất";
             return (_isRunning ? "● " : "") + Name + who;
         }
     }

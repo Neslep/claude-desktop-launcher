@@ -213,6 +213,103 @@ public class UsageTests : IDisposable
     }
 
     [Fact]
+    public async Task Refresh_Api401_ReturnsSignedOut_KeepsCachedIdentity()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var cachePath = Path.Combine(_tmp, "usage-cache.json");
+        var cached = new UsageReading(Acct, "a@b.c", 33, null, DateTimeOffset.Parse("2026-12-10T08:00:00+00:00"), "Pro");
+        UsageCache.Save(cachePath, new Dictionary<string, UsageReading> { [dir] = cached });
+        var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+        var r = await Service(h, cachePath).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.SignedOut, r.Status);
+        Assert.Equal(cached with { SignedOut = true }, r.Reading); // email/plan stay visible; the UI hides the numbers
+        Assert.True(UsageCache.Load(cachePath)[dir].SignedOut);       // remembered across restarts
+    }
+
+    [Fact]
+    public async Task Refresh_AfterSignOut_TransientError_StaysSignedOut()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var cachePath = Path.Combine(_tmp, "usage-cache.json");
+        var cached = new UsageReading(Acct, "a@b.c", 33, null, DateTimeOffset.Parse("2026-12-10T08:00:00+00:00"), "Pro", SignedOut: true);
+        UsageCache.Save(cachePath, new Dictionary<string, UsageReading> { [dir] = cached });
+        var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+
+        var r = await Service(h, cachePath).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.SignedOut, r.Status);
+    }
+
+    [Fact]
+    public async Task Refresh_AfterSignOut_SuccessClearsIt()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var cachePath = Path.Combine(_tmp, "usage-cache.json");
+        var cached = new UsageReading(Acct, "a@b.c", 33, null, DateTimeOffset.Parse("2026-12-10T08:00:00+00:00"), "Pro", SignedOut: true);
+        UsageCache.Save(cachePath, new Dictionary<string, UsageReading> { [dir] = cached });
+        var h = new FakeHandler(req => req.RequestUri!.AbsolutePath == "/api/oauth/usage"
+            ? Json("{\"seven_day\":{\"utilization\":50}}")
+            : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+
+        var r = await Service(h, cachePath).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.Fresh, r.Status);
+        Assert.False(r.Reading!.SignedOut);
+        Assert.False(UsageCache.Load(cachePath)[dir].SignedOut);
+    }
+
+    [Fact]
+    public async Task Refresh_NoTokenCache_IsSignedOut_NoHttp()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        File.WriteAllText(Path.Combine(dir, "config.json"), "{\"lastKnownAccountUuid\":\"" + Acct + "\"}");
+        var h = new FakeHandler(_ => throw new InvalidOperationException("should not be called"));
+
+        var r = await Service(h, Path.Combine(_tmp, "usage-cache.json")).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.SignedOut, r.Status);
+        Assert.Empty(h.Requests);
+    }
+
+    [Fact]
+    public void LoginWatch_Fingerprint_ChangesOnSignInOutAndSwitch()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var cfg = Path.Combine(dir, "config.json");
+        var signedIn = LoginWatch.Fingerprint(dir);
+        Assert.NotNull(signedIn);
+        Assert.DoesNotContain("SECRET", signedIn);
+
+        File.WriteAllText(cfg, "{\"lastKnownAccountUuid\":\"" + Acct + "\",\"windowSize\":1}");
+        var signedOut = LoginWatch.Fingerprint(dir);
+        Assert.NotEqual(signedIn, signedOut);
+        Assert.False(LoginWatch.HasTokenCache(dir));
+
+        File.WriteAllText(cfg, "{\"lastKnownAccountUuid\":\"" + Acct + "\",\"windowSize\":2}");
+        Assert.Equal(signedOut, LoginWatch.Fingerprint(dir)); // unrelated settings don't count
+
+        File.WriteAllText(cfg, "{\"lastKnownAccountUuid\":\"other\"}");
+        Assert.NotEqual(signedOut, LoginWatch.Fingerprint(dir)); // account switch
+
+        File.WriteAllText(cfg, "{ half-written");
+        Assert.Null(LoginWatch.Fingerprint(dir));
+    }
+
+    [Fact]
+    public async Task Refresh_Api401_NoCache_StillSignedOut()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+        var r = await Service(h, Path.Combine(_tmp, "usage-cache.json")).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.SignedOut, r.Status);
+        Assert.Null(r.Reading);
+    }
+
+    [Fact]
     public async Task Refresh_NoCache_ReturnsUnavailable()
     {
         var dir = MakeDataDir("Acc2", "tok-SECRET-2");

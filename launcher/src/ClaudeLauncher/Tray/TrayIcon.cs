@@ -1,54 +1,130 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using ClaudeLauncher.Core.Logging;
 using Forms = System.Windows.Forms;
 
 namespace ClaudeLauncher.Tray;
 
 /// <summary>System-tray icon (spec 7.6): Mở launcher · each profile · Đồng bộ · Thoát.
-/// The menu is rebuilt on every open so running state and the identity mask are current.</summary>
+/// The menu is a WPF ContextMenu styled like Claude's dropdowns (fill, 1px border, radius 10, item hover radius 6,
+/// Anthropic Sans via <c>UiFont</c>); it is rebuilt on every open so running state and the identity mask are current.</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly MainWindow _window;
     private readonly Forms.NotifyIcon _icon;
-    private readonly Forms.ContextMenuStrip _menu = new();
+    private ContextMenu? _menu;
+    private int _iconSize;
 
     public TrayIcon(MainWindow window)
     {
         _window = window;
-        _icon = new Forms.NotifyIcon
+        _iconSize = Native.TrayIconSize();
+        _icon = new Forms.NotifyIcon { Icon = LoadIcon(_iconSize), Text = "Claude Launcher" };
+        _icon.MouseUp += (_, e) =>
         {
-            Icon = LoadIcon(),
-            Text = "Claude Launcher",
-            ContextMenuStrip = _menu,
+            if (e.Button == Forms.MouseButtons.Right) ShowMenu();
+            else if (e.Button == Forms.MouseButtons.Left) _window.ShowFromTray();
         };
-        _menu.Opening += (_, _) => Rebuild();
-        _icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) _window.ShowFromTray(); };
-        Rebuild();
         _icon.Visible = true;
     }
 
-    private void Rebuild()
+    // ───────────────────────── menu ─────────────────────────
+
+
+    private void ShowMenu()
     {
-        _menu.Items.Clear();
-        _menu.Renderer = new Forms.ToolStripProfessionalRenderer(new FlatMenuColors(ThemeManager.IsDark)) { RoundedEdges = false };
-        _menu.ForeColor = ThemeManager.IsDark ? System.Drawing.Color.FromArgb(0xE8, 0xE8, 0xE8) : System.Drawing.Color.FromArgb(0x1F, 0x1F, 0x1F);
-        var open = new Forms.ToolStripMenuItem("Mở launcher", null, (_, _) => _window.ShowFromTray());
-        open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
-        _menu.Items.Add(open);
-        _menu.Items.Add(new Forms.ToolStripSeparator());
+        if (_menu is { IsOpen: true }) { _menu.IsOpen = false; return; }
+        try
+        {
+            var cursor = Native.CursorPos();
+            var scale = Native.ScaleAt(cursor);
+            var menu = Build();
+            menu.Placement = PlacementMode.AbsolutePoint;
+            menu.HorizontalOffset = cursor.X / scale;
+            menu.VerticalOffset = cursor.Y / scale;
+            menu.Opened += (_, _) => OnOpened(menu, cursor);
+            menu.Closed += (_, _) => { if (ReferenceEquals(_menu, menu)) _menu = null; };
+            _menu = menu;
+            menu.IsOpen = true;
+        }
+        catch (Exception ex) { Log.Write($"tray menu failed: {ex.GetType().Name}"); }
+    }
+
+    /// <summary>Places the menu like a native tray menu (bottom-left corner at the cursor, flipped to stay inside the
+    /// work area) in physical pixels — independent of which monitor's DPI WPF used for the offsets — and takes the
+    /// foreground so a click anywhere else closes it (the classic SetForegroundWindow tray-menu fix).</summary>
+    private static void OnOpened(ContextMenu menu, Native.POINT cursor)
+    {
+        if (PresentationSource.FromVisual(menu) is not HwndSource src) return;
+        var hwnd = src.Handle;
+        if (Native.WindowRect(hwnd) is { } r && Native.WorkAreaAt(cursor) is { } wa)
+        {
+            double x = cursor.X, y = cursor.Y - r.Height;
+            if (x + r.Width > wa.Right) x = cursor.X - r.Width;
+            if (y < wa.Top) y = cursor.Y;
+            x = Math.Max(wa.Left, Math.Min(x, wa.Right - r.Width));
+            y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - r.Height));
+            Native.MoveWindow(hwnd, (int)x, (int)y);
+        }
+        Native.BringToForeground(hwnd);
+        menu.Focus();
+    }
+
+    private ContextMenu Build()
+    {
+        var app = System.Windows.Application.Current;
+        var menu = new ContextMenu { Style = (Style)app.FindResource("TrayMenu") };
+
+        var open = Item("Mở launcher", _window.ShowFromTray);
+        open.FontWeight = FontWeights.SemiBold;
+        menu.Items.Add(open);
+        menu.Items.Add(Separator());
         foreach (var row in _window.Rows.ToList())
         {
             // MenuLabel carries the email only through IdentityMask (spec 7.3c).
-            var item = new Forms.ToolStripMenuItem(row.MenuLabel, null, (_, _) => _window.Launch(row))
-            {
-                ToolTipText = !_window.CanLaunch ? "Đang đồng bộ" : row.IsRunning ? $"Chuyển tới {row.Name}" : $"Mở {row.Name}",
-                Enabled = _window.CanLaunch, // never start Claude during a sync
-            };
-            _menu.Items.Add(item);
+            var item = Item(row.MenuLabel, () => _window.Launch(row));
+            item.ToolTip = !_window.CanLaunch ? "Đang đồng bộ" : row.IsRunning ? $"Chuyển tới {row.Name}" : $"Mở {row.Name}";
+            item.IsEnabled = _window.CanLaunch; // never start Claude during a sync
+            menu.Items.Add(item);
         }
-        if (_window.Rows.Count > 0) _menu.Items.Add(new Forms.ToolStripSeparator());
-        _menu.Items.Add(new Forms.ToolStripMenuItem("Đồng bộ…", null, (_, _) => _ = _window.OpenSyncAsync()));
-        _menu.Items.Add(new Forms.ToolStripSeparator());
-        _menu.Items.Add(new Forms.ToolStripMenuItem("Thoát", null, (_, _) => _window.ExitApp()));
+        if (_window.Rows.Count > 0) menu.Items.Add(Separator());
+        menu.Items.Add(Item("Đồng bộ…", () => _ = _window.OpenSyncAsync()));
+        menu.Items.Add(Separator());
+        menu.Items.Add(Item("Thoát", _window.ExitApp));
+        return menu;
+    }
+
+    private static MenuItem Item(string text, Action action)
+    {
+        var app = System.Windows.Application.Current;
+        // Header as a TextBlock so underscores in names are not taken as access keys.
+        var mi = new MenuItem { Header = new TextBlock { Text = text }, Style = (Style)app.FindResource("TrayMenuItem") };
+        // Run after the menu has closed (e.g. "Thoát" disposes this tray icon).
+        mi.Click += (_, _) => app.Dispatcher.BeginInvoke(action);
+        return mi;
+    }
+
+    private static Separator Separator() =>
+        new() { Style = (Style)System.Windows.Application.Current.FindResource("TrayMenuSeparator") };
+
+    // ───────────────────────── icon ─────────────────────────
+
+    /// <summary>Re-picks the icon frame from the multi-size .ico for the current DPI (spec 7.6b).</summary>
+    public void RefreshIcon()
+    {
+        try
+        {
+            var size = Native.TrayIconSize();
+            if (size == _iconSize) return;
+            _iconSize = size;
+            var old = _icon.Icon;
+            _icon.Icon = LoadIcon(size);
+            if (!ReferenceEquals(old, System.Drawing.SystemIcons.Application)) old?.Dispose();
+            Log.Write($"tray icon: {size}px");
+        }
+        catch (Exception ex) { Log.Write($"tray icon refresh failed: {ex.GetType().Name}"); }
     }
 
     public void ShowHint(string text)
@@ -57,14 +133,14 @@ public sealed class TrayIcon : IDisposable
         catch { }
     }
 
-    private static System.Drawing.Icon LoadIcon()
+    private static System.Drawing.Icon LoadIcon(int size)
     {
         try
         {
             var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/launcher.ico"));
             if (res is not null)
                 using (var s = res.Stream)
-                    return new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
+                    return new System.Drawing.Icon(s, size, size);
         }
         catch (Exception ex) { Log.Write($"tray icon load failed: {ex.GetType().Name}"); }
         return System.Drawing.SystemIcons.Application;
@@ -72,33 +148,8 @@ public sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (_menu is not null) _menu.IsOpen = false;
         _icon.Visible = false;
         _icon.Dispose();
-        _menu.Dispose();
     }
-}
-
-/// <summary>Flat menu colours from the global constraints (dark: fill #2A2A2A, border #3B3B3B, hover #3B3B3B;
-/// light mirrors it). WinForms menus cannot have rounded corners.</summary>
-internal sealed class FlatMenuColors : Forms.ProfessionalColorTable
-{
-    private readonly System.Drawing.Color _fill, _border, _hover;
-    public FlatMenuColors(bool dark)
-    {
-        UseSystemColors = false;
-        _fill = dark ? System.Drawing.Color.FromArgb(0x2A, 0x2A, 0x2A) : System.Drawing.Color.FromArgb(0xFF, 0xFF, 0xFF);
-        _border = dark ? System.Drawing.Color.FromArgb(0x3B, 0x3B, 0x3B) : System.Drawing.Color.FromArgb(0xE5, 0xE5, 0xE5);
-        _hover = dark ? System.Drawing.Color.FromArgb(0x3B, 0x3B, 0x3B) : System.Drawing.Color.FromArgb(0xF0, 0xF0, 0xF0);
-    }
-    public override System.Drawing.Color ToolStripDropDownBackground => _fill;
-    public override System.Drawing.Color ImageMarginGradientBegin => _fill;
-    public override System.Drawing.Color ImageMarginGradientMiddle => _fill;
-    public override System.Drawing.Color ImageMarginGradientEnd => _fill;
-    public override System.Drawing.Color MenuBorder => _border;
-    public override System.Drawing.Color MenuItemBorder => _hover;
-    public override System.Drawing.Color MenuItemSelected => _hover;
-    public override System.Drawing.Color MenuItemSelectedGradientBegin => _hover;
-    public override System.Drawing.Color MenuItemSelectedGradientEnd => _hover;
-    public override System.Drawing.Color SeparatorDark => _border;
-    public override System.Drawing.Color SeparatorLight => _fill;
 }

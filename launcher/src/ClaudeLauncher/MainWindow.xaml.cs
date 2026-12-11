@@ -7,7 +7,10 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ClaudeLauncher.Core;
 using ClaudeLauncher.Core.Logging;
@@ -18,6 +21,7 @@ using ClaudeLauncher.Core.Sync;
 using ClaudeLauncher.Core.Usage;
 using ClaudeLauncher.Tray;
 using ClaudeLauncher.Dialogs;
+using Microsoft.Win32;
 
 namespace ClaudeLauncher;
 
@@ -46,6 +50,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private SyncDialog? _syncDialog;
     private bool _trayHintShown;
 
+    private static readonly TimeSpan RecheckDelay = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(1);
+    private const double CaptionHeight = 40;
+    private readonly DispatcherTimer _recheckTimer;
+    private readonly DispatcherTimer _toastTimer;
+    private readonly bool _dwmCorners = WindowGeometry.UseDwmCorners(Environment.OSVersion.Version.Build);
+    private WindowState _lastNonMinimized = WindowState.Normal;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -63,11 +75,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _usageTimer = new DispatcherTimer { Interval = UsageInterval };
         _usageTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = RefreshUsageAsync(); };
 
-        SourceInitialized += (_, _) => ThemeManager.ApplyTitleBar(this);
+        _recheckTimer = new DispatcherTimer { Interval = RecheckDelay };
+        _recheckTimer.Tick += (_, _) => { _recheckTimer.Stop(); RecheckScreen(); };
+        _toastTimer = new DispatcherTimer { Interval = ToastTime };
+        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ZoomToast.Visibility = Visibility.Collapsed; };
+
+        ConfigureChrome();
+        SourceInitialized += OnSourceInitialized;
+        StateChanged += (_, _) => UpdateFrame();
+        SizeChanged += (_, _) => { if (WindowState == WindowState.Maximized) UpdateFrame(); };
         IsVisibleChanged += OnVisibleChanged;
         Closing += OnClosing;
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
     }
 
     public TrayIcon? Tray { get; set; }
@@ -462,7 +484,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Height = Math.Max(MinHeight, _settings.Height);
         if (_settings.Left is { } l && _settings.Top is { } t)
         {
-            var r = ScreenFit.EnsureOnScreen(new Rect(l, t, Width, Height), WorkAreasInDips(), SystemParameters.WorkArea);
+            var (areas, primary) = Native.WorkAreasInDips();
+            var r = ScreenFit.EnsureOnScreen(new Rect(l, t, Width, Height), areas, primary);
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
         }
@@ -470,36 +493,156 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
-        if (_settings.Maximized) WindowState = WindowState.Maximized;
-        SetZoom(_settings.Zoom);
+        if (_settings.Maximized) { WindowState = WindowState.Maximized; _lastNonMinimized = WindowState.Maximized; }
+        SetZoom(_settings.Zoom, toast: false);
     }
 
-    /// <summary>Work areas of all monitors in DIPs of the primary monitor (finer per-monitor DPI: Task 10).</summary>
-    private static IReadOnlyList<Rect> WorkAreasInDips()
+    // ── custom frame: rounded corners, caption buttons, maximized inset ──
+
+    /// <summary>Windows 11: DWM rounds the corners (needs a glass frame so WPF sets no window region).
+    /// Windows 10: WindowChrome clips the window with a rounded region (CreateRoundRectRgn), recomputed by WPF on every
+    /// size/position change at the window's current DPI and replaced by the work-area rect while maximized.</summary>
+    private void ConfigureChrome()
     {
-        var primaryPx = System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea;
-        var scale = primaryPx is { Width: > 0 } p && SystemParameters.WorkArea.Width > 0
-            ? p.Width / SystemParameters.WorkArea.Width : 1.0;
-        return System.Windows.Forms.Screen.AllScreens
-            .Select(s => new Rect(s.WorkingArea.Left / scale, s.WorkingArea.Top / scale,
-                                  s.WorkingArea.Width / scale, s.WorkingArea.Height / scale))
-            .ToList();
+        if (_dwmCorners)
+        {
+            Chrome.GlassFrameThickness = new Thickness(0, 0, 0, 1);
+            Chrome.CornerRadius = new CornerRadius(0);
+        }
+        else
+        {
+            Chrome.GlassFrameThickness = new Thickness(0);
+            Chrome.CornerRadius = new CornerRadius(WindowGeometry.ChromeRegionRadius(WindowGeometry.CornerRadiusDip));
+        }
+        UpdateFrame();
     }
 
-    private void SetZoom(double z)
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        ThemeManager.ApplyTitleBar(this);
+        if (_dwmCorners && !Native.TrySetDwmRoundCorners(new WindowInteropHelper(this).Handle))
+            Log.Write("window: DWM corner preference not accepted");
+    }
+
+    /// <summary>Corner radius, border and caption for the current state. Maximized: no radius/border and an inset equal
+    /// to the frame that hangs off the work area (so the caption and close button are fully visible).</summary>
+    private void UpdateFrame()
+    {
+        if (WindowState != WindowState.Minimized) _lastNonMinimized = WindowState;
+        var max = WindowState == WindowState.Maximized;
+        var r = _dwmCorners ? 8 : WindowGeometry.CornerRadiusDip;
+        var inset = max ? MaximizedInset() : new Thickness(0);
+        Frame.Margin = inset;
+        Frame.CornerRadius = new CornerRadius(max ? 0 : r);
+        Frame.BorderThickness = new Thickness(max ? 0 : 1);
+        CloseButton.Tag = new CornerRadius(0, max ? 0 : r - 1, 0, 0);
+        Dim.CornerRadius = new CornerRadius(0, 0, max ? 0 : r - 1, max ? 0 : r - 1);
+        Chrome.CaptionHeight = CaptionHeight + inset.Top;
+        MaxButton.Content = max ? "" : "";
+        var tip = max ? "Khôi phục" : "Phóng to";
+        MaxButton.ToolTip = tip;
+        AutomationProperties.SetName(MaxButton, tip);
+    }
+
+    private Thickness MaximizedInset()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (Native.WindowAndWorkArea(hwnd) is not { } m) return new Thickness(0);
+        return WindowGeometry.MaximizedOverhang(m.Window, m.Work, VisualTreeHelper.GetDpi(this).DpiScaleX);
+    }
+
+    private void OnCaptionMinimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void OnCaptionMaxRestore(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void OnCaptionClose(object sender, RoutedEventArgs e) => Close(); // = hide to tray (OnClosing)
+
+    // ── DPI / display / RDP changes (spec 7.6b) ──
+
+    /// <summary>WPF (PerMonitorV2) already resizes the window to the suggested rect so its DIP size is unchanged;
+    /// never set Width/Height here. Only refresh the DPI-dependent bits.</summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        Log.Write($"window: dpi {oldDpi.PixelsPerDip:0.##} -> {newDpi.PixelsPerDip:0.##}");
+        UpdateFrame();
+        Tray?.RefreshIcon();
+        InvalidateVisual();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => ScheduleRecheck("display settings changed");
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.RemoteConnect or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.SessionUnlock)
+            ScheduleRecheck($"session {e.Reason}");
+    }
+
+    /// <summary>SystemEvents fire on their own thread and DPI may settle a moment after an RDP reconnect: debounce on the UI thread.</summary>
+    private void ScheduleRecheck(string why) => Dispatcher.BeginInvoke(() =>
+    {
+        Log.Write($"window: recheck ({why})");
+        _recheckTimer.Stop();
+        _recheckTimer.Start();
+    });
+
+    /// <summary>Pulls the window back onto a current monitor if it ended up off-screen, refreshes the frame and the tray icon.</summary>
+    private void RecheckScreen()
+    {
+        try
+        {
+            if (new WindowInteropHelper(this).Handle == 0) return;
+            if (WindowState == WindowState.Normal)
+            {
+                var (areas, primary) = Native.WorkAreasInDips();
+                var cur = new Rect(Left, Top, ActualWidth, ActualHeight);
+                var r = ScreenFit.EnsureOnScreen(cur, areas, primary);
+                if (r != cur)
+                {
+                    Log.Write("window: moved back on screen");
+                    Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
+                }
+            }
+            UpdateFrame();
+            Tray?.RefreshIcon();
+            InvalidateVisual();
+        }
+        catch (Exception ex) { Log.Write($"window: recheck failed: {ex.GetType().Name}"); }
+    }
+
+    private void DetachSystemEvents()
+    {
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+    }
+
+    // ── zoom ──
+
+    private void SetZoom(double z, bool toast = true)
     {
         z = ZoomSteps.Clamp(z);
         ZoomTransform.ScaleX = z;
         ZoomTransform.ScaleY = z;
         _settings = _settings with { Zoom = z };
+        _syncDialog?.SetZoom(z);
+        if (!toast) return;
+        ZoomToastText.Text = ZoomText.Percent(z);
+        ZoomToast.Visibility = Visibility.Visible;
+        _toastTimer.Stop();
+        _toastTimer.Start();
     }
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        var mods = Keyboard.Modifiers;
+        if ((mods & ModifierKeys.Control) == 0 || (mods & ModifierKeys.Alt) != 0) return;
         switch (e.Key)
         {
-            case Key.OemPlus or Key.Add: SetZoom(ZoomSteps.Next(_settings.Zoom)); break;
+            case Key.OemPlus or Key.Add: SetZoom(ZoomSteps.Next(_settings.Zoom)); break; // Ctrl+= / Ctrl++ / numpad +
             case Key.OemMinus or Key.Subtract: SetZoom(ZoomSteps.Prev(_settings.Zoom)); break;
             case Key.D0 or Key.NumPad0: SetZoom(1.0); break;
             default: return;
@@ -510,20 +653,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
         SetZoom(e.Delta > 0 ? ZoomSteps.Next(_settings.Zoom) : ZoomSteps.Prev(_settings.Zoom));
         e.Handled = true;
         SaveSettings();
     }
 
+    // ── remembered state ──
+
     private void SaveSettings()
     {
         try
         {
-            var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-            if (!b.IsEmpty && double.IsFinite(b.Left) && b.Width > 0)
-                _settings = _settings with { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height };
-            _settings = _settings with { Maximized = WindowState == WindowState.Maximized, HideIdentity = HideIdentity };
+            _settings = WindowStateCapture.Capture(_settings, WindowState, new Rect(Left, Top, ActualWidth, ActualHeight),
+                                                   RestoreBounds, _lastNonMinimized == WindowState.Maximized)
+                        with { HideIdentity = HideIdentity };
             SettingsStore.Save(_settingsPath, _settings);
         }
         catch (Exception ex) { Log.Write($"settings save failed: {ex.GetType().Name}"); }
@@ -538,6 +682,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ = ScanRunningAsync();
             if (DateTime.Now - _lastUsageRefresh >= UsageInterval) _ = RefreshUsageAsync();
             if (!SyncBusy && _syncDialog is null && DateTime.Now - _lastPreview >= PreviewMinAge) _ = RunPreviewAsync();
+            // the display may have changed while the window sat in the tray (RDP reconnect, monitor unplugged)
+            ScheduleRecheck("shown");
         }
         else
         {
@@ -562,7 +708,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public void ShowFromTray()
     {
         if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = _settings.Maximized ? WindowState.Maximized : WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = _lastNonMinimized;
         Activate();
         Topmost = true;  // reliable bring-to-front without stealing focus rules
         Topmost = false;
@@ -581,6 +727,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewCts?.Cancel();
         _runTimer.Stop();
         _usageTimer.Stop();
+        _recheckTimer.Stop();
+        DetachSystemEvents();
         Close();
         ((App)System.Windows.Application.Current).ExitApp();
     }

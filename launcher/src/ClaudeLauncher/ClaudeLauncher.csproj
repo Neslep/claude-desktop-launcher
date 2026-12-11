@@ -10,6 +10,8 @@
     <RootNamespace>ClaudeLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\launcher.ico</ApplicationIcon>
+    <!-- WFAC010 targets WinForms apps; this is a WPF app, so PerMonitorV2 belongs in app.manifest (spec 7.6b). -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms is only used for the tray NotifyIcon; keep its names out of the global scope. -->

@@ -23,4 +23,11 @@
     <SolidColorBrush x:Key="PillBrush" Color="#2A2A2A" />
     <SolidColorBrush x:Key="LineBrush" Color="#2A2A2A" />
     <SolidColorBrush x:Key="DialogBrush" Color="#1F1F1F" />
+    <!-- dropdown / tray menu (global constraints: fill, 1px border, item hover) -->
+    <SolidColorBrush x:Key="MenuBrush" Color="#2A2A2A" />
+    <SolidColorBrush x:Key="MenuBorderBrush" Color="#3B3B3B" />
+    <SolidColorBrush x:Key="MenuHoverBrush" Color="#3B3B3B" />
+    <!-- custom title bar caption buttons -->
+    <SolidColorBrush x:Key="CaptionHoverBrush" Color="#2A2A2A" />
+    <SolidColorBrush x:Key="CloseHoverBrush" Color="#C42B1C" />
 </ResourceDictionary>

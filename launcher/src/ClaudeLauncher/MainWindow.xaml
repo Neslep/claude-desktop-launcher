@@ -3,12 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:ClaudeLauncher"
         Title="Claude Launcher"
-        Width="640" Height="520" MinWidth="520" MinHeight="380"
+        Width="640" Height="520" MinWidth="420" MinHeight="300"
+        WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
         Background="{DynamicResource BgBrush}"
         Foreground="{DynamicResource TextBrush}"
         FontFamily="{DynamicResource UiFont}" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
+    <!-- Custom frame (spec 7.6 + controller ruling A): WindowChrome keeps the native resize frame, Aero Snap and
+         maximize-to-work-area; corners are rounded in code (DWM on Windows 11, window region on Windows 10). -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome x:Name="Chrome" CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <local:InverseBoolToVisibilityConverter x:Key="InvBoolVis" />
@@ -110,123 +117,164 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid x:Name="ZoomRoot">
-        <Grid.LayoutTransform>
-            <ScaleTransform x:Name="ZoomTransform" ScaleX="1" ScaleY="1" />
-        </Grid.LayoutTransform>
-        <Grid Margin="24,10,24,20">
+    <!-- Frame: 1px border, radius 12 (the window region / DWM clips the corners to match). -->
+    <Border x:Name="Frame" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+            Background="{DynamicResource BgBrush}" SnapsToDevicePixels="True">
+        <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="40" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- greeting -->
-            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
-                <!-- ✳ spark as vector (font-independent, crisp at any DPI) -->
-                <Path Width="24" Height="24" VerticalAlignment="Center" Margin="0,2,12,0" Stretch="None"
-                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                      Data="M 12,2 L 12,22 M 2,12 L 22,12 M 4.9,4.9 L 19.1,19.1 M 19.1,4.9 L 4.9,19.1"
-                      AutomationProperties.Name="✳" />
-                <TextBlock Text="Chào bạn, mở Claude nào?" FontFamily="{DynamicResource SerifFont}" FontSize="29"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-
-            <!-- sub line + refresh + eye -->
-            <DockPanel Grid.Row="1" Margin="0,2,0,14" LastChildFill="False">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding SubText}" Foreground="{DynamicResource MutedBrush}"
-                           VerticalAlignment="Center" />
-                <Path DockPanel.Dock="Left" Style="{StaticResource Spinner}" Width="12" Height="12" Margin="8,0,0,0"
-                      Visibility="{Binding UsageRefreshing, Converter={StaticResource BoolVis}}" />
-                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="6,0,0,0"
-                        Click="OnRefreshClick" ToolTip="Làm mới hạn mức" AutomationProperties.Name="Làm mới hạn mức"
-                        IsEnabled="{Binding CanRefresh}" />
-                <Button x:Name="EyeButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Margin="2,0,0,0"
-                        ToolTip="{Binding EyeTip}" AutomationProperties.Name="{Binding EyeTip}"
-                        Click="OnEyeClick">
-                    <!-- vector eye (spec 7.6b); slashed while emails are hidden -->
-                    <Canvas Width="16" Height="16">
-                        <Path Stroke="{Binding Foreground, ElementName=EyeButton}" StrokeThickness="1.3"
-                              Data="M 1.5,8 C 3.5,4.2 6,3 8,3 C 10,3 12.5,4.2 14.5,8 C 12.5,11.8 10,13 8,13 C 6,13 3.5,11.8 1.5,8 Z" />
-                        <Ellipse Canvas.Left="5.6" Canvas.Top="5.6" Width="4.8" Height="4.8"
-                                 Stroke="{Binding Foreground, ElementName=EyeButton}" StrokeThickness="1.3" />
-                        <Line X1="2.5" Y1="14" X2="13.5" Y2="2" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Stroke="{Binding Foreground, ElementName=EyeButton}"
-                              Visibility="{Binding HideIdentity, Converter={StaticResource BoolVis}}" />
-                    </Canvas>
-                </Button>
+            <!-- title bar (not zoomed: like Claude Desktop, zoom scales the content, not the caption;
+                 WindowChrome.CaptionHeight is in DIPs and would no longer match a scaled bar) -->
+            <DockPanel x:Name="TitleBar" Grid.Row="0" LastChildFill="True">
+                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;"
+                        WindowChrome.IsHitTestVisibleInChrome="True" Click="OnCaptionClose"
+                        ToolTip="Đóng" AutomationProperties.Name="Đóng" />
+                <Button x:Name="MaxButton" DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" Content="&#xE922;"
+                        WindowChrome.IsHitTestVisibleInChrome="True" Click="OnCaptionMaxRestore"
+                        ToolTip="Phóng to" AutomationProperties.Name="Phóng to" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" Content="&#xE921;"
+                        WindowChrome.IsHitTestVisibleInChrome="True" Click="OnCaptionMinimize"
+                        ToolTip="Thu nhỏ" AutomationProperties.Name="Thu nhỏ" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Path Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M 12,2 L 12,22 M 2,12 L 22,12 M 4.9,4.9 L 19.1,19.1 M 19.1,4.9 L 4.9,19.1" />
+                    <TextBlock Text="Claude Launcher" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
+                </StackPanel>
             </DockPanel>
 
-            <!-- notice (corrupt profiles.json etc.) -->
-            <Border Grid.Row="2" Margin="0,0,0,12" Padding="12,8" CornerRadius="8"
-                    Background="{DynamicResource DangerSoftBrush}"
-                    Visibility="{Binding HasNotice, Converter={StaticResource BoolVis}}">
-                <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" FontSize="12" />
-            </Border>
-
-            <!-- profile list -->
-            <Border Grid.Row="3" Margin="-8,0">
-                <Grid>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" Focusable="False" />
-                    </ScrollViewer>
-                    <StackPanel Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380"
-                                Visibility="{Binding HasRows, Converter={StaticResource InvBoolVis}}">
-                        <TextBlock Text="Chưa có profile Claude nào" FontWeight="SemiBold" FontSize="15"
-                                   HorizontalAlignment="Center" Margin="0,0,0,6" />
-                        <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                                   Text="Chạy scripts\Setup.ps1 để tạo các shortcut “Claude 1…4” trên Desktop, rồi mở lại launcher. Danh sách được lưu ở %LOCALAPPDATA%\ClaudeLauncher\profiles.json." />
+            <!-- zoomed content: user zoom multiplies on top of the system DPI (spec 7.6b) -->
+            <Grid x:Name="ZoomRoot" Grid.Row="1">
+                <Grid.LayoutTransform>
+                    <ScaleTransform x:Name="ZoomTransform" ScaleX="1" ScaleY="1" />
+                </Grid.LayoutTransform>
+                <Grid Margin="24,4,24,20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+        
+                    <!-- greeting -->
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                        <!-- ✳ spark as vector (font-independent, crisp at any DPI) -->
+                        <Path Width="24" Height="24" VerticalAlignment="Center" Margin="0,2,12,0" Stretch="None"
+                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M 12,2 L 12,22 M 2,12 L 22,12 M 4.9,4.9 L 19.1,19.1 M 19.1,4.9 L 4.9,19.1"
+                              AutomationProperties.Name="✳" />
+                        <TextBlock Text="Chào bạn, mở Claude nào?" FontFamily="{DynamicResource SerifFont}" FontSize="29"
+                                   VerticalAlignment="Center" />
                     </StackPanel>
+        
+                    <!-- sub line + refresh + eye -->
+                    <DockPanel Grid.Row="1" Margin="0,2,0,14" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding SubText}" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Center" />
+                        <Path DockPanel.Dock="Left" Style="{StaticResource Spinner}" Width="12" Height="12" Margin="8,0,0,0"
+                              Visibility="{Binding UsageRefreshing, Converter={StaticResource BoolVis}}" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="6,0,0,0"
+                                Click="OnRefreshClick" ToolTip="Làm mới hạn mức" AutomationProperties.Name="Làm mới hạn mức"
+                                IsEnabled="{Binding CanRefresh}" />
+                        <Button x:Name="EyeButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Margin="2,0,0,0"
+                                ToolTip="{Binding EyeTip}" AutomationProperties.Name="{Binding EyeTip}"
+                                Click="OnEyeClick">
+                            <!-- vector eye (spec 7.6b); slashed while emails are hidden -->
+                            <Canvas Width="16" Height="16">
+                                <Path Stroke="{Binding Foreground, ElementName=EyeButton}" StrokeThickness="1.3"
+                                      Data="M 1.5,8 C 3.5,4.2 6,3 8,3 C 10,3 12.5,4.2 14.5,8 C 12.5,11.8 10,13 8,13 C 6,13 3.5,11.8 1.5,8 Z" />
+                                <Ellipse Canvas.Left="5.6" Canvas.Top="5.6" Width="4.8" Height="4.8"
+                                         Stroke="{Binding Foreground, ElementName=EyeButton}" StrokeThickness="1.3" />
+                                <Line X1="2.5" Y1="14" X2="13.5" Y2="2" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{Binding Foreground, ElementName=EyeButton}"
+                                      Visibility="{Binding HideIdentity, Converter={StaticResource BoolVis}}" />
+                            </Canvas>
+                        </Button>
+                    </DockPanel>
+        
+                    <!-- notice (corrupt profiles.json etc.) -->
+                    <Border Grid.Row="2" Margin="0,0,0,12" Padding="12,8" CornerRadius="8"
+                            Background="{DynamicResource DangerSoftBrush}"
+                            Visibility="{Binding HasNotice, Converter={StaticResource BoolVis}}">
+                        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" FontSize="12" />
+                    </Border>
+        
+                    <!-- profile list -->
+                    <Border Grid.Row="3" Margin="-8,0">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" Focusable="False" />
+                            </ScrollViewer>
+                            <StackPanel Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380"
+                                        Visibility="{Binding HasRows, Converter={StaticResource InvBoolVis}}">
+                                <TextBlock Text="Chưa có profile Claude nào" FontWeight="SemiBold" FontSize="15"
+                                           HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                           Text="Chạy scripts\Setup.ps1 để tạo các shortcut “Claude 1…4” trên Desktop, rồi mở lại launcher. Danh sách được lưu ở %LOCALAPPDATA%\ClaudeLauncher\profiles.json." />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+        
+                    <!-- sync bar -->
+                    <Border Grid.Row="4" Margin="0,10,0,0" Padding="0,12,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="14" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <Ellipse Width="9" Height="9" Visibility="{Binding SyncBusy, Converter={StaticResource InvBoolVis}}">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource MutedBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SyncState}" Value="ok">
+                                                    <Setter Property="Fill" Value="{DynamicResource OkBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncState}" Value="pending">
+                                                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncState}" Value="error">
+                                                    <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <Path Style="{StaticResource Spinner}" Width="12" Height="12"
+                                      Visibility="{Binding SyncBusy, Converter={StaticResource BoolVis}}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SyncTitle}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SyncDetail}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding SyncDetail}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Xem chi tiết" Margin="12,0,12,0"
+                                    VerticalAlignment="Center" Click="OnDetailsClick"
+                                    Visibility="{Binding HasSyncOutput, Converter={StaticResource BoolVis}}" />
+                            <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="Đồng bộ" Click="OnSyncClick" MinWidth="72"
+                                    ToolTip="Thoát Claude, xem trước rồi đồng bộ phiên giữa các tài khoản" />
+                        </Grid>
+                    </Border>
                 </Grid>
-            </Border>
+            </Grid>
 
-            <!-- sync bar -->
-            <Border Grid.Row="4" Margin="0,10,0,0" Padding="0,12,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid Width="14" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <Ellipse Width="9" Height="9" Visibility="{Binding SyncBusy, Converter={StaticResource InvBoolVis}}">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{DynamicResource MutedBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SyncState}" Value="ok">
-                                            <Setter Property="Fill" Value="{DynamicResource OkBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding SyncState}" Value="pending">
-                                            <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding SyncState}" Value="error">
-                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <Path Style="{StaticResource Spinner}" Width="12" Height="12"
-                              Visibility="{Binding SyncBusy, Converter={StaticResource BoolVis}}" />
-                    </Grid>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SyncTitle}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding SyncDetail}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
-                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SyncDetail}" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Xem chi tiết" Margin="12,0,12,0"
-                            VerticalAlignment="Center" Click="OnDetailsClick"
-                            Visibility="{Binding HasSyncOutput, Converter={StaticResource BoolVis}}" />
-                    <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="Đồng bộ" Click="OnSyncClick" MinWidth="72"
-                            ToolTip="Thoát Claude, xem trước rồi đồng bộ phiên giữa các tài khoản" />
-                </Grid>
+            <!-- backdrop while the sync dialog is open (dims the content ~50%; caption stays usable) -->
+            <Border x:Name="Dim" Grid.Row="1" Background="#80000000" Visibility="Collapsed" CornerRadius="0,0,11,11" />
+
+            <!-- zoom toast "75%" (1 s, not scaled so it stays readable) -->
+            <Border x:Name="ZoomToast" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
+                    Padding="14,6" CornerRadius="8" Background="{DynamicResource MenuBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource MenuBorderBrush}" Visibility="Collapsed" IsHitTestVisible="False">
+                <TextBlock x:Name="ZoomToastText" Text="100%" FontWeight="SemiBold" />
             </Border>
         </Grid>
-        <!-- backdrop while the sync dialog is open (dims the app ~50%) -->
-        <Border x:Name="Dim" Background="#80000000" Visibility="Collapsed" />
-    </Grid>
+    </Border>
 </Window>

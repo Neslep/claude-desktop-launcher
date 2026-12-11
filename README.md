@@ -57,8 +57,8 @@ That's the whole trick. No patching, no copying the app, no admin rights.
 ## Quick start
 
 ```powershell
-git clone https://github.com/<your-account>/claude-desktop-clone.git
-cd claude-desktop-clone
+git clone https://github.com/Neslep/claude-desktop-launcher.git
+cd claude-desktop-launcher
 
 # Create "Claude (Work)" + "Claude (Personal)" shortcuts on your Desktop.
 # -ReuseDefaultForWork keeps your already-signed-in account for "Work".
@@ -350,8 +350,8 @@ bằng cờ `--user-data-dir` của Chromium: mỗi thư mục dữ liệu khác
 instance riêng = một cửa sổ + một tài khoản chạy song song.
 
 ```powershell
-git clone https://github.com/<your-account>/claude-desktop-clone.git
-cd claude-desktop-clone
+git clone https://github.com/Neslep/claude-desktop-launcher.git
+cd claude-desktop-launcher
 powershell -ExecutionPolicy Bypass -File scripts\Setup.ps1 -ReuseDefaultForWork
 ```
 

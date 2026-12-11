@@ -9,7 +9,7 @@
         Foreground="{DynamicResource TextBrush}"
         FontFamily="{DynamicResource UiFont}" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display">
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
     <!-- Custom frame (spec 7.6 + controller ruling A): WindowChrome keeps the native resize frame, Aero Snap and
          maximize-to-work-area; corners are rounded in code (DWM on Windows 11, window region on Windows 10). -->
     <WindowChrome.WindowChrome>

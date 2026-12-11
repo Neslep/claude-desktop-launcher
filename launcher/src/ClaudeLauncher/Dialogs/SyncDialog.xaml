@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Foreground="{DynamicResource TextBrush}"
         FontFamily="{DynamicResource UiFont}" FontSize="13"
-        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
     <!-- dialog panel: radius 12, 1px border, flat -->
     <Border CornerRadius="12" Background="{DynamicResource DialogBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
     <Grid x:Name="ZoomRoot">

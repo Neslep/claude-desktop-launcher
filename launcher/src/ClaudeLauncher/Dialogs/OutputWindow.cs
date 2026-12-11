@@ -34,6 +34,8 @@ public static class OutputWindow
             Content = box,
             UseLayoutRounding = true,
         };
+        TextOptions.SetTextFormattingMode(w, TextFormattingMode.Ideal);
+        TextOptions.SetTextRenderingMode(w, TextRenderingMode.Grayscale);
         w.SetResourceReference(Window.BackgroundProperty, "BgBrush");
         w.SourceInitialized += (_, _) => ThemeManager.ApplyTitleBar(w);
         w.Show();

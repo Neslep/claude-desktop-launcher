@@ -73,7 +73,13 @@ public static class ClaudeQuitter
     /// <summary>Kills <paramref name="pid"/> and all its child processes. No-op if it is already gone.</summary>
     public static void ForceKillTree(int pid)
     {
-        try { using var p = Process.GetProcessById(pid); p.Kill(entireProcessTree: true); }
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            p.Kill(entireProcessTree: true);
+            // Kill is asynchronous: wait so the strict re-scan right after does not still see it.
+            try { p.WaitForExit(5000); } catch (Exception) { /* gone / access lost: the re-scan decides */ }
+        }
         catch (ArgumentException) { /* already gone */ }
         catch (InvalidOperationException) { /* exited meanwhile */ }
         catch (System.ComponentModel.Win32Exception) { /* exiting / access lost meanwhile */ }

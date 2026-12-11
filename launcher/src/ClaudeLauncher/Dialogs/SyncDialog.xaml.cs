@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using ClaudeLauncher.Core;
 using ClaudeLauncher.Core.Sync;
 
 namespace ClaudeLauncher.Dialogs;
@@ -14,6 +15,9 @@ public partial class SyncDialog : Window, ISyncUi
     private TaskCompletionSource<bool>? _pending;
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isClosed;
+    /// <summary>True once the window has closed. (An owned dialog is also hidden while its owner sits in the tray,
+    /// so IsVisible/IsLoaded cannot tell "closed" from "hidden".)</summary>
+    public bool IsClosed => _isClosed;
     private bool _applying;
     private bool _final;
     private IReadOnlyList<string>? _output;
@@ -92,14 +96,31 @@ public partial class SyncDialog : Window, ISyncUi
     {
         HideAll();
         ResultPanel.Visibility = Visibility.Visible;
-        TitleText.Text = r.IntegrityOk ? "Đồng bộ xong" : "Đồng bộ xong nhưng có cảnh báo";
-        ResultText.Text = r.IntegrityOk ? "INTEGRITY OK" : "INTEGRITY WARNING";
-        ResultDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, r.IntegrityOk ? "OkBrush" : "DangerBrush");
-        ResultText.SetResourceReference(ForegroundProperty, r.IntegrityOk ? "OkBrush" : "DangerBrush");
+        var (title, text, brush) = r.IntegrityOk switch
+        {
+            true => ("Đồng bộ xong", "INTEGRITY OK", "OkBrush"),
+            false => ("Đồng bộ xong nhưng có cảnh báo", "INTEGRITY WARNING", "DangerBrush"),
+            null => ("Không xác nhận được kết quả",
+                     "Không xác nhận được kết quả — xem chi tiết và bản sao lưu", "WarnBrush"),
+        };
+        TitleText.Text = title;
+        ResultText.Text = text;
+        ResultDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
+        ResultText.SetResourceReference(ForegroundProperty, brush);
         WarningList.ItemsSource = r.Warnings;
-        BackupLabel.Text = r.IntegrityOk ? "Thư mục sao lưu:" : "Sao lưu để hoàn tác (khôi phục từ thư mục này):";
-        BackupLabel.SetResourceReference(ForegroundProperty, r.IntegrityOk ? "MutedBrush" : "DangerBrush");
-        BackupBox.Text = r.BackupPath ?? "(script không báo thư mục sao lưu — xem chi tiết)";
+        BackupLabel.Text = r.IntegrityOk == true ? "Thư mục sao lưu:" : "Sao lưu để hoàn tác (khôi phục từ thư mục này):";
+        BackupLabel.SetResourceReference(ForegroundProperty, r.IntegrityOk == true ? "MutedBrush" : brush);
+        // The script names the exact backup folder; if it did not, point at the backups root.
+        BackupBox.Text = r.BackupPath ?? Paths.SyncBackupsDir;
+    });
+
+    public void ShowApplyFailed(string message, IReadOnlyList<string> output) => Final(() =>
+    {
+        TitleText.Text = "Có thể đã đồng bộ một phần";
+        HideAll();
+        ErrorBox.Text = message;
+        ErrorPanel.Visibility = Visibility.Visible;
+        if (output.Count > 0) Output = output;
     });
 
     public void ShowError(string message) => Final(() =>

@@ -13,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ClaudeLauncher.Core;
+using ClaudeLauncher.Core.Fonts;
 using ClaudeLauncher.Core.Logging;
 using ClaudeLauncher.Core.Processes;
 using ClaudeLauncher.Core.Profiles;
@@ -27,7 +28,9 @@ namespace ClaudeLauncher;
 
 public partial class MainWindow : Window, INotifyPropertyChanged
 {
-    private static readonly HttpClient Http = new();
+    // No auto-redirect: the bearer token must never follow a redirect; a 3xx is a failure (not success).
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false });
+    private static readonly TimeSpan PreviewTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan UsageInterval = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan RunScanInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PreviewMinAge = TimeSpan.FromMinutes(1);
@@ -285,17 +288,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             AllowSetForegroundWindow(ASFW_ANY);
-            var psi = new ProcessStartInfo(alias, $"--user-data-dir=\"{row.Config.LaunchDir}\"")
+            var psi = new ProcessStartInfo(alias)
             {
                 UseShellExecute = false,
                 WorkingDirectory = Paths.UserProfile,
             };
+            // ArgumentList quotes correctly (spaces, trailing backslash before a quote).
+            var dir = Environment.ExpandEnvironmentVariables(row.Config.LaunchDir).TrimEnd('\\');
+            psi.ArgumentList.Add($"--user-data-dir={dir}");
             using var _ = Process.Start(psi);
             Log.Write($"launch [{row.Name}]: started ({(row.IsRunning ? "switch" : "open")})");
         }
         catch (Exception ex)
         {
-            row.Error = $"Không mở được {row.Name}: {ex.Message}";
+            row.Error = SyncErrors.WithHint($"Không mở được {row.Name}: {ex.Message}", ex);
             Log.Write($"launch [{row.Name}]: {ex.GetType().Name}");
             ShowFromTray();
             return;
@@ -315,7 +321,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_syncDialog is not null) return;
         _previewCts?.Cancel();
-        var cts = _previewCts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var cts = _previewCts = new CancellationTokenSource(PreviewTimeout);
         _lastPreview = DateTime.Now;
         SyncBusy = true;
         SyncState = "";
@@ -345,12 +351,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            if (ex is SyncRunException sre) SyncOutput = sre.Output.Split('\n');
+            var hint = SyncErrors.AntivirusHint(ex);
+            var output = ex is SyncRunException sre ? sre.Output.Split('\n').ToList() : new List<string>();
+            if (hint is not null)
+            {
+                if (output.Count == 0) output.Add(ex.Message);
+                output.Add("");
+                output.Add(hint);
+            }
+            if (output.Count > 0) SyncOutput = output;
             SyncState = "error";
             SyncTitle = ex is FileNotFoundException
                 ? "Không tìm thấy script đồng bộ (skill claude-session-sync)"
                 : "Lỗi khi kiểm tra đồng bộ";
-            SyncDetail = FirstLine(ex.Message);
+            SyncDetail = FirstLine(ex.Message) +
+                         (hint is null ? "" : " · có thể bị phần mềm diệt virus chặn — xem chi tiết");
             Log.Write($"sync preview failed: {ex.GetType().Name}");
         }
         finally
@@ -382,13 +397,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public async Task OpenSyncAsync()
     {
         ShowFromTray();
-        if (_syncDialog is not null) { _syncDialog.Activate(); return; }
+        if (SyncDialogOpen()) { _syncDialog!.Activate(); return; }
         if (SyncActive) return;
 
         // From here until the end: no launching Claude from this launcher (rows, tray, keyboard),
         // and the state is always restored, whatever fails.
         SyncActive = true;
         SyncDialog? dlg = null;
+        var closedCts = new CancellationTokenSource();
+        _syncClosedCts = closedCts;
         try
         {
             _previewCts?.Cancel();
@@ -398,6 +415,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _syncDialog = dlg;
             var d = dlg;
             dlg.DetailsRequested += lines => OutputWindow.Show(d, "Chi tiết đồng bộ", lines);
+            // ✕ while previewing: stop the preview so the flow unwinds and the launcher is released.
+            // (Closing is refused while applying, and Apply never takes this token.)
+            dlg.Closed += (_, _) => { try { closedCts.Cancel(); } catch (ObjectDisposedException) { } };
 
             var quitter = new GuardedQuitter(
                 launchDirOf: pid => ClaudeProcessScanner.LaunchDirOf(pid, Paths.AppData),
@@ -410,7 +430,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 forceKill: quitter.ForceKill,
                 preview: async () =>
                 {
-                    var lines = await Task.Run(() => _runner.PreviewAsync(CancellationToken.None));
+                    // Same bound as the background preview; also cancelled when the dialog closes.
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(closedCts.Token);
+                    cts.CancelAfter(PreviewTimeout);
+                    IReadOnlyList<string> lines;
+                    try
+                    {
+                        cts.Token.ThrowIfCancellationRequested();
+                        lines = await Task.Run(() => _runner.PreviewAsync(cts.Token));
+                    }
+                    catch (OperationCanceledException) when (!closedCts.IsCancellationRequested)
+                    {
+                        throw new TimeoutException(
+                            $"Xem trước đồng bộ chạy quá {PreviewTimeout.TotalMinutes:0} phút nên đã dừng. Không có gì bị thay đổi.");
+                    }
                     SyncOutput = lines;
                     d.Output = lines;
                     return lines;
@@ -418,12 +451,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 apply: async () =>
                 {
                     // Last line of defence (global constraint): never Apply while any main Claude runs.
+                    // A ClaudeScanException here also means the script never started.
                     var running = await Task.Run(() => ClaudeProcessScanner.ScanStrict(Paths.AppData));
                     if (running.Count > 0)
-                        throw new InvalidOperationException(
+                        throw new SyncNotStartedException(
                             $"{string.Join(", ", running.Select(p => NameOf(p.LaunchDir)))} đang mở nên không áp dụng. Không có gì bị thay đổi.");
                     Log.Write("sync apply: start");
-                    var lines = await Task.Run(() => _runner.ApplyAsync(CancellationToken.None));
+                    IReadOnlyList<string> lines;
+                    try
+                    {
+                        lines = await Task.Run(() => _runner.ApplyAsync(CancellationToken.None));
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write($"sync apply: failed {ex.GetType().Name}");
+                        if (ex is SyncRunException sre) SyncOutput = sre.Output.Split('\n');
+                        throw;
+                    }
                     Log.Write("sync apply: done");
                     SyncOutput = lines;
                     d.Output = lines;
@@ -436,7 +480,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             dlg.Show();
             try
             {
-                await flow.RunAsync();
+                // Pre-flight before any Claude is touched: script present, Claude exe not renamed (fail closed).
+                var refusal = await Task.Run(() => SyncPreflight.Check(Paths.SyncScript, ClaudePackage.RootFolder()));
+                if (refusal is not null)
+                {
+                    Log.Write("sync: refused by pre-flight check");
+                    dlg.ShowError(refusal);
+                }
+                else
+                {
+                    await flow.RunAsync();
+                }
             }
             finally
             {
@@ -451,13 +505,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         finally
         {
-            _syncDialog = null;
-            Dim.Visibility = Visibility.Collapsed;
-            SyncActive = false;
-            foreach (var r in Rows) if (r.Error == SyncRefusal) r.Error = null;
-            _ = ScanRunningAsync();
-            _ = RunPreviewAsync();
+            // A later sync may already own the state if this one was released early (SyncDialogOpen).
+            if (_syncDialog is null || ReferenceEquals(_syncDialog, dlg))
+            {
+                _syncDialog = null;
+                _syncClosedCts = null;
+                Dim.Visibility = Visibility.Collapsed;
+                SyncActive = false;
+                foreach (var r in Rows) if (r.Error == SyncRefusal) r.Error = null;
+                _ = ScanRunningAsync();
+                _ = RunPreviewAsync();
+            }
+            closedCts.Dispose();
         }
+    }
+
+    private CancellationTokenSource? _syncClosedCts;
+
+    /// <summary>True while the sync dialog is really open. A dialog that was closed but whose flow has not unwound
+    /// yet is released here (preview cancelled, dim overlay and launch block lifted). Safe: a closed dialog answers
+    /// "no" to every question, so that flow can no longer reach Apply.</summary>
+    private bool SyncDialogOpen()
+    {
+        if (_syncDialog is null) return false;
+        if (!_syncDialog.IsClosed) return true;
+        Log.Write("sync: releasing a closed dialog whose flow had not finished");
+        try { _syncClosedCts?.Cancel(); } catch (ObjectDisposedException) { }
+        _syncDialog = null;
+        _syncClosedCts = null;
+        Dim.Visibility = Visibility.Collapsed;
+        SyncActive = false;
+        foreach (var r in Rows) if (r.Error == SyncRefusal) r.Error = null;
+        return false;
     }
 
     /// <summary>True while the sync dialog is open (from "Đồng bộ" until it closes). Launching Claude is blocked.</summary>
@@ -726,10 +805,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public void ExitApp()
     {
-        if (_syncDialog is not null)
+        if (SyncDialogOpen())
         {
             ShowFromTray();
-            _syncDialog.Activate();
+            _syncDialog!.Activate();
             return; // finish or cancel the sync first
         }
         _exiting = true;

@@ -143,7 +143,7 @@ public partial class App : System.Windows.Application
         var profiles = ProfileImporter.ScanDesktop(desktop);
         Log.Write($"probe profiles: {profiles.Count}");
 
-        using var http = new HttpClient();
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }); // token never follows a redirect
         var usage = new UsageService(new UsageClient(http, UsageClient.DetectCliVersion(Paths.CliVersionsDir)));
         var usageOk = 0;
         foreach (var p in profiles)

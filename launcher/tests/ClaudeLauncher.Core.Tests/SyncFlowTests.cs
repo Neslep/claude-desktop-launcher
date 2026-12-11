@@ -48,6 +48,11 @@ public class SyncFlowTests
         public void ShowInSync() => Calls.Add("InSync");
         public void ShowResult(SyncApplyResult r) { Calls.Add("Result"); Result = r; }
         public void ShowError(string message) { Calls.Add("Error"); Error = message; }
+        public IReadOnlyList<string>? FailedOutput;
+        public void ShowApplyFailed(string message, IReadOnlyList<string> output)
+        {
+            Calls.Add("ApplyFailed"); Error = message; FailedOutput = output;
+        }
     }
 
     private sealed class Harness
@@ -58,6 +63,7 @@ public class SyncFlowTests
         public bool KillSucceeds = true;
         public string[] Preview = ChangesPreview;
         public int ApplyCalls;
+        public Func<IReadOnlyList<string>>? ApplyFunc;
         public int PreviewCalls;
         public readonly List<int> Closed = new();
         public readonly List<int> Killed = new();
@@ -77,7 +83,13 @@ public class SyncFlowTests
                 if (KillSucceeds) Running.RemoveAll(p => p.Pid == pid);
             },
             preview: () => { PreviewCalls++; return Task.FromResult<IReadOnlyList<string>>(Preview); },
-            apply: () => { ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            apply: () =>
+            {
+                ApplyCalls++;
+                return ApplyFunc is null
+                    ? Task.FromResult<IReadOnlyList<string>>(ApplyOutput)
+                    : Task.Run(() => ApplyFunc());
+            },
             nameOf: dir => dir.EndsWith("Acc4") ? "Claude 4" : "Claude 1",
             ui: Ui);
     }
@@ -256,5 +268,66 @@ public class SyncFlowTests
         Assert.Equal(new[] { "Error" }, h.Ui.Calls);
         Assert.Contains("boom", h.Ui.Error);
         Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ApplyScriptFails_SaysMaybePartialAndKeepsOutput()
+    {
+        var h = new Harness { ApplyFunc = () => throw new SyncRunException(1, "step 1 done\nboom") };
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(1, h.ApplyCalls);
+        Assert.Equal("ApplyFailed", h.Ui.Calls[^1]);
+        Assert.Contains("một phần", h.Ui.Error);
+        Assert.Contains("claude-sessions-backups", h.Ui.Error);
+        Assert.DoesNotContain("Không có gì bị thay đổi", h.Ui.Error);
+        Assert.Equal(new[] { "step 1 done", "boom" }, h.Ui.FailedOutput);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ApplyRefusedBeforeStart_SaysNothingChanged()
+    {
+        var h = new Harness
+        {
+            ApplyFunc = () => throw new SyncNotStartedException("Claude 1 đang mở nên không áp dụng. Không có gì bị thay đổi."),
+        };
+
+        await h.Build().RunAsync();
+
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+        Assert.Contains("Không có gì bị thay đổi", h.Ui.Error);
+        Assert.DoesNotContain("một phần", h.Ui.Error);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ApplyGuardScanFails_SaysNothingChanged()
+    {
+        var h = new Harness { ApplyFunc = () => throw new ClaudeScanException("WMI lỗi") };
+
+        await h.Build().RunAsync();
+
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+        Assert.DoesNotContain("một phần", h.Ui.Error);
+    }
+
+    [Fact]
+    public async Task SyncFlow_PreviewBlockedByAntivirus_ShowsHint()
+    {
+        var h = new Harness();
+        var flow = new SyncFlow(
+            scan: () => Array.Empty<ClaudeProc>(),
+            tryClose: (_, _) => Task.FromResult(true),
+            forceKill: _ => { },
+            preview: () => throw new System.ComponentModel.Win32Exception(5, "Access is denied"),
+            apply: () => { h.ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: d => d,
+            ui: h.Ui);
+
+        await flow.RunAsync();
+
+        Assert.Equal(new[] { "Error" }, h.Ui.Calls);
+        Assert.Contains("Kaspersky", h.Ui.Error);
+        Assert.Contains("ClaudeLauncher.exe", h.Ui.Error);
     }
 }

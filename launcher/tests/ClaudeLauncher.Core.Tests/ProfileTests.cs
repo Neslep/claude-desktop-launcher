@@ -41,6 +41,60 @@ public class ProfileTests : IDisposable
         Assert.Equal(@"C:\R\Claude", r[0].LaunchDir);
     }
 
+    [Fact]
+    public void ParseUserDataDir_WholeTokenQuoted()
+    {
+        // ProcessStartInfo.ArgumentList quotes the whole token when the path has a space.
+        Assert.Equal(@"C:\a b\Acc 2", ProfileImporter.ParseUserDataDir("\"--user-data-dir=C:\\a b\\Acc 2\""));
+        Assert.Equal(@"C:\a b", ProfileImporter.ParseUserDataDir("x.exe \"--user-data-dir=C:\\a b\" --foo"));
+    }
+
+    [Fact]
+    public void FromShortcuts_LegacyWscriptShortcuts()
+    {
+        // Shapes written by scripts/Setup.ps1 on develop.
+        var lnks = new (string, string, string)[]
+        {
+            ("Claude (Work)", @"C:\Windows\System32\wscript.exe",
+                "\"C:\\U\\ClaudeProfiles\\bin\\launch.vbs\" \"C:\\U\\AppData\\Roaming\\Work\""),
+            ("Claude (Personal)", @"C:\Windows\System32\WScript.exe",
+                "\"C:\\U\\ClaudeProfiles\\bin\\launch.vbs\" \"C:\\U\\AppData\\Roaming\\Personal\" \"C:\\U\\cfg\\Personal\""),
+            ("Other script", @"C:\Windows\System32\wscript.exe", "\"C:\\x\\other.vbs\" \"C:\\y\""),
+        };
+        var r = ProfileImporter.FromShortcuts(lnks);
+        var p = Assert.Single(r);
+        Assert.Equal("Claude (Work)", p.Name);
+        Assert.Equal(@"C:\U\AppData\Roaming\Work", p.LaunchDir);
+        Assert.Null(p.DataDir);
+    }
+
+    [Fact]
+    public void FromShortcuts_SameDirFromAliasAndWscript_OneRow()
+    {
+        var lnks = new (string, string, string)[]
+        {
+            ("Claude (Work)", @"C:\Windows\System32\wscript.exe",
+                "\"C:\\U\\bin\\launch.vbs\" \"C:\\R\\Work\""),
+            ("Work", @"C:\L\WindowsApps\claude-desktop.exe", "--user-data-dir=\"C:\\R\\Work\\\""),
+        };
+        var r = ProfileImporter.FromShortcuts(lnks);
+        var p = Assert.Single(r);
+        Assert.Equal("Work", p.Name); // the alias shortcut wins
+    }
+
+    [Fact]
+    public void Store_Load_ExpandsEnvironmentVariables()
+    {
+        Environment.SetEnvironmentVariable("CL_TEST_ROOT", @"C:\envroot");
+        var f = Path.Combine(_tmp, "env.json");
+        File.WriteAllText(f, "[{\"name\":\"A\",\"launchDir\":\"%CL_TEST_ROOT%\\\\Acc\",\"color\":\"#C96442\"}," +
+                             "{\"name\":\"B\",\"launchDir\":\"C:\\\\b\",\"color\":\"#C96442\",\"dataDir\":\"%CL_TEST_ROOT%\\\\d\"}]");
+        var r = ProfileStore.Load(f);
+        Assert.Equal(@"C:\envroot\Acc", r[0].LaunchDir);
+        Assert.Null(r[0].DataDir);
+        Assert.Equal(@"C:\envroot\d", r[1].DataDir);
+    }
+
     private static void Touch(string dir, params string[] files)
     {
         Directory.CreateDirectory(dir);

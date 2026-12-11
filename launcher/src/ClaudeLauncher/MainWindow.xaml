@@ -215,7 +215,7 @@
                                 <TextBlock Text="Chưa có profile Claude nào" FontWeight="SemiBold" FontSize="15"
                                            HorizontalAlignment="Center" Margin="0,0,0,6" />
                                 <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                                           Text="Chạy scripts\Setup.ps1 để tạo các shortcut “Claude 1…4” trên Desktop, rồi mở lại launcher. Danh sách được lưu ở %LOCALAPPDATA%\ClaudeLauncher\profiles.json." />
+                                           Text="Chạy scripts\Setup.ps1 để tạo các shortcut “Claude (tên)” trên Desktop (dạng mới hoặc dạng launch.vbs cũ đều được nhận), rồi mở lại launcher. Profile có thư mục cấu hình riêng (-ConfigDir) không được nhập. Danh sách được lưu ở %LOCALAPPDATA%\ClaudeLauncher\profiles.json." />
                             </StackPanel>
                         </Grid>
                     </Border>

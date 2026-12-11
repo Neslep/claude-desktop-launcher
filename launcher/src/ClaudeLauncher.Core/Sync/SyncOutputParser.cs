@@ -13,7 +13,9 @@ public record SyncPlan(
     public bool IsInSync => TotalChanges == 0;
 }
 
-public record SyncApplyResult(bool IntegrityOk, IReadOnlyList<string> Warnings, string? BackupPath);
+/// <summary><see cref="IntegrityOk"/>: true = at least one "INTEGRITY OK" and no warning; false = an "INTEGRITY WARNING";
+/// null = the output confirms neither (unknown — the user must check the details and the backups).</summary>
+public record SyncApplyResult(bool? IntegrityOk, IReadOnlyList<string> Warnings, string? BackupPath);
 
 public class SyncParseException : Exception
 {
@@ -64,7 +66,8 @@ public static class SyncOutputParser
     public static SyncApplyResult ParseApply(IReadOnlyList<string> lines)
     {
         var warnings = new List<string>();
-        var ok = true;
+        var sawOk = false;
+        var sawWarning = false;
         string? backup = null;
         var collecting = false;
         foreach (var raw in lines)
@@ -72,7 +75,7 @@ public static class SyncOutputParser
             var line = raw.TrimEnd('\r', '\n');
             if (line.Contains("INTEGRITY WARNING"))
             {
-                ok = false;
+                sawWarning = true;
                 collecting = true;
                 continue;
             }
@@ -81,9 +84,11 @@ public static class SyncOutputParser
                 if (line.Length > 0 && char.IsWhiteSpace(line[0])) { warnings.Add(line.Trim()); continue; }
                 collecting = false;
             }
+            if (line.Contains("INTEGRITY OK")) sawOk = true;
             var b = Backups.Match(line);
             if (b.Success) backup = b.Groups[1].Value;
         }
+        bool? ok = sawWarning ? false : sawOk ? true : null;
         return new SyncApplyResult(ok, warnings, backup);
     }
 }

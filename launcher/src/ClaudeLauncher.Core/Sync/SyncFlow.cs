@@ -12,6 +12,9 @@ public interface ISyncUi
     void ShowInSync();
     void ShowResult(SyncApplyResult r);
     void ShowError(string message);
+    /// <summary>The apply step failed after the script may have started: changes may be partly applied.
+    /// <paramref name="output"/> is whatever the script printed (empty if unknown), for "Xem chi tiết".</summary>
+    void ShowApplyFailed(string message, IReadOnlyList<string> output);
 }
 
 /// <summary>
@@ -89,13 +92,32 @@ public class SyncFlow
                 return;
             }
 
-            _ui.ShowResult(SyncOutputParser.ParseApply(await _apply()));
+            IReadOnlyList<string> applied;
+            try
+            {
+                applied = await _apply();
+            }
+            catch (Exception ex) when (ex is not (SyncNotStartedException or ClaudeScanException))
+            {
+                // The script may have run part-way: never say "nothing changed" here.
+                var output = ex is SyncRunException sre
+                    ? sre.Output.Replace("\r", "").Split('\n')
+                    : Array.Empty<string>();
+                _ui.ShowApplyFailed(SyncErrors.WithHint(
+                    $"Lỗi khi áp dụng: {FirstLine(ex.Message)}\n\n" +
+                    "Đồng bộ có thể đã được áp dụng một phần. Xem chi tiết, và nếu cần thì khôi phục từ bản sao lưu trong:\n" +
+                    Paths.SyncBackupsDir, ex), output);
+                return;
+            }
+            _ui.ShowResult(SyncOutputParser.ParseApply(applied));
         }
         catch (Exception ex)
         {
-            _ui.ShowError(ex.Message);
+            _ui.ShowError(SyncErrors.WithHint(ex.Message, ex));
         }
     }
+
+    private static string FirstLine(string s) => s.Split('\n')[0].Trim();
 
     private Task<IReadOnlyList<ClaudeProc>> ScanAsync() => Task.Run(_scan);
 

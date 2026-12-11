@@ -19,8 +19,12 @@ public static class Paths
     public static string LauncherDataDir => Path.Combine(LocalAppData, "ClaudeLauncher");
     public static string SyncScript =>
         Path.Combine(UserProfile, ".claude", "skills", "claude-session-sync", "scripts", "sync-sessions.ps1");
-    public static string SyncStateFile =>
-        Path.Combine(UserProfile, "claude-sessions-backups", "sync-state.json");
+    /// <summary>Where sync-sessions.ps1 keeps its backups (and sync-state.json).</summary>
+    public static string SyncBackupsDir => Path.Combine(UserProfile, "claude-sessions-backups");
+    public static string SyncStateFile => Path.Combine(SyncBackupsDir, "sync-state.json");
+    /// <summary>The installed launcher exe (Install-Launcher.ps1).</summary>
+    public static string InstalledExe =>
+        Path.Combine(UserProfile, "ClaudeProfiles", "bin", "ClaudeLauncher.exe");
     public static string CliVersionsDir =>
         Path.Combine(UserProfile, ".local", "share", "claude", "versions");
 }

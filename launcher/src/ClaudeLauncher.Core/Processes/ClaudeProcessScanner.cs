@@ -53,8 +53,10 @@ public static class ClaudeProcessScanner
             {
                 if (strict)
                     throw new ClaudeScanException(
-                        $"Không đọc được thông tin một tiến trình Claude (pid {r.Pid}), có thể nó chạy với quyền cao hơn. " +
-                        "Hãy tự thoát mọi cửa sổ Claude (kể cả ở khay hệ thống) rồi đồng bộ lại.");
+                        $"Không đọc được thông tin một tiến trình Claude (pid {r.Pid}), nên chưa đồng bộ. " +
+                        "Có thể Claude Desktop hoặc Claude Code CLI (claude.exe) đang chạy với quyền Administrator, " +
+                        "hoặc do một người dùng Windows khác mở. " +
+                        "Hãy tự thoát mọi cửa sổ Claude (kể cả ở khay hệ thống và trong cửa sổ dòng lệnh) rồi đồng bộ lại.");
                 continue;
             }
             var p = ParseMain(r.Pid, r.ExePath, r.CmdLine, appData);

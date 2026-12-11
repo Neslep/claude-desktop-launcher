@@ -102,6 +102,39 @@ public class SyncParserTests
     }
 
     [Fact]
+    public void ParseApply_NoIntegrityLine_IsUnknown()
+    {
+        var r = SyncOutputParser.ParseApply(new[]
+        {
+            "Applied.",
+            "Backups: C:\\b\\1",
+        });
+        Assert.Null(r.IntegrityOk);
+        Assert.Equal("C:\\b\\1", r.BackupPath);
+    }
+
+    [Fact]
+    public void ParseApply_NoSessionFolders_IsUnknown()
+    {
+        var r = SyncOutputParser.ParseApply(new[] { "No session folders found." });
+        Assert.Null(r.IntegrityOk);
+        Assert.Null(r.BackupPath);
+    }
+
+    [Fact]
+    public void ParseApply_OkAndWarning_IsFalse()
+    {
+        var r = SyncOutputParser.ParseApply(new[]
+        {
+            "INTEGRITY OK A:x\\y: every planned change is in place; nothing else changed",
+            "INTEGRITY WARNING B:x\\y:",
+            "  missing session A",
+        });
+        Assert.False(r.IntegrityOk);
+        Assert.Single(r.Warnings);
+    }
+
+    [Fact]
     public void LastSyncedAt_ParsesStateFile()
     {
         var f = Path.Combine(Path.GetTempPath(), "sync-state-" + Guid.NewGuid().ToString("N") + ".json");

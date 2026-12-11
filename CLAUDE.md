@@ -87,7 +87,10 @@ weaken:
   log or cache, never refreshed. Usage failures must not block opening Claude or syncing.
 - **Fonts are never committed**: Anthropic Sans/Serif are read from the installed Claude at runtime
   (git-ignored `*.ttf`/`*.woff2`).
-- Sync runs as `powershell.exe -NoProfile -File ...` (never `-ExecutionPolicy Bypass`).
+- Sync runs as `powershell.exe -NoProfile -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '<sync-sessions.ps1>' ..."`
+  (Windows PowerShell 5.1; never `-ExecutionPolicy Bypass`). `-Command` rather than `-File` because 5.1 writes
+  stdout in the console code page: the script must run after `OutputEncoding` is set to UTF-8, or the
+  Vietnamese session titles in the plan are garbled.
 
 ## Conventions
 

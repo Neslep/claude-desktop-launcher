@@ -29,6 +29,19 @@ its own login.
    activation (`shell:AppsFolder\...!Claude`) does not reliably forward the
    `--user-data-dir` argument; launching the exe path does.
 
+   **Shortcuts target the app's execution alias by default.** The Claude
+   package registers `uap5:ExecutionAlias "claude-desktop.exe"`, exposed at
+   `%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe`. That path is
+   stable across updates and forwards `--user-data-dir` (verified: the spawned
+   `Claude.exe` uses the given dir and runs as a separate instance). So
+   `Setup.ps1` points shortcuts straight at the alias — no script runs at click
+   time. This matters because endpoint protection such as Kaspersky's Adaptive
+   Anomaly Control blocks "Start of PowerShell from the VBScript script", which
+   kills the `wscript → launch.vbs → powershell` chain. The script launcher is
+   the fallback: used when the alias is missing, with `-ScriptLauncher`, or for
+   any profile with a `-ConfigDir` (a plain shortcut can't set env vars). Don't
+   switch shortcuts to the versioned `WindowsApps\Claude_<version>` exe instead.
+
 4. **Icons must point at a stable path, never the versioned exe.** `Setup.ps1`
    extracts the Claude icon once into `bin\claude.ico` and sets every shortcut's
    `IconLocation` to that file. Setting `IconLocation` to the versioned
@@ -49,7 +62,8 @@ profile can point `CLAUDE_CONFIG_DIR` at a dedicated directory:
   `Start-Process`. The child app (and any `claude-code` it spawns) inherits it.
 - `launch.vbs` forwards an optional **2nd argument** as that config dir.
 - `Setup.ps1 -ConfigDir @{ Personal = '<path>' }` (a hashtable) wires a profile's
-  shortcut to pass the 3rd `wscript` argument.
+  shortcut to pass the 3rd `wscript` argument (that profile always uses the
+  script launcher, never the alias).
 
 This is **additive and optional** — omitting it keeps the shared `~/.claude`
 store, which is the default. Don't make it mandatory or hard-code a path.
@@ -60,7 +74,7 @@ store, which is the default. Don't make it mandatory or hard-code a path.
 scripts/
   Launch-Claude.ps1   # resolve exe + Start-Process with --user-data-dir; optional -ConfigDir sets CLAUDE_CONFIG_DIR
   launch.vbs          # run the .ps1 hidden (no console window); finds the .ps1 next to itself; optional 2nd arg = config dir
-  Setup.ps1           # installer: copies scripts to %USERPROFILE%\ClaudeProfiles\bin, extracts a stable bin\claude.ico, makes profiles + desktop shortcuts; -ConfigDir hashtable maps a profile to its own memory store
+  Setup.ps1           # installer: copies scripts to %USERPROFILE%\ClaudeProfiles\bin, extracts a stable bin\claude.ico, makes profiles + desktop shortcuts (target = claude-desktop.exe alias; script launcher fallback / -ScriptLauncher); -ConfigDir hashtable maps a profile to its own memory store
   Uninstall.ps1       # removes shortcuts (and optionally profile data)
   Build-Exe.ps1       # optional: wrap Launch-Claude.ps1 into an .exe via ps2exe
 launcher/             # Claude Launcher: C# / .NET 8 WPF app (see below)

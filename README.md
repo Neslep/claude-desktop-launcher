@@ -127,8 +127,13 @@ Desktop\
 └── Claude (Personal).lnk
 ```
 
-The shortcuts point at the copied `bin\` scripts, so you can delete the cloned
-repo afterwards and everything keeps working. Profile *data* lives under
+Each shortcut points straight at the app's own execution alias,
+`%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe --user-data-dir="<data dir>"`,
+so clicking it runs no script at all. That path is managed by Windows and stays
+the same across Claude updates. The copied `bin\` scripts are only used as a
+fallback (alias missing, `-ScriptLauncher`, or a profile with `-ConfigDir`).
+Either way you can delete the cloned repo afterwards and everything keeps
+working. Profile *data* lives under
 `%APPDATA%\<name>` (not under `ClaudeProfiles\`) — this is required so Claude's
 **Cowork** VM can start; see [Cowork limitations](#cowork-vm-limitations) below.
 
@@ -139,8 +144,14 @@ repo afterwards and everything keeps working. Profile *data* lives under
 - **Re-clicking a shortcut** focuses that profile's existing window instead of
   opening a duplicate — exactly the normal single-instance behaviour, but scoped
   per profile.
-- **App updates** are handled automatically: the launcher re-resolves the exe
-  path each time via `Get-AppxPackage`.
+- **App updates** are handled automatically: the `claude-desktop.exe` alias
+  always points at the installed version (and the script launcher re-resolves
+  the exe via `Get-AppxPackage`).
+- **Antivirus / endpoint protection.** Some products block "VBScript starts
+  PowerShell" (e.g. Kaspersky *Adaptive Anomaly Control*, rule *Start of
+  PowerShell from the VBScript script*). The default alias shortcuts don't run
+  any script, so they aren't affected. If you set up with an older version,
+  re-run `Setup.ps1` to recreate the shortcuts.
 - **Shortcut icons survive updates.** `Setup.ps1` extracts the Claude icon once
   to `bin\claude.ico` (a stable path) and points every shortcut there. Pointing a
   shortcut straight at the versioned `WindowsApps\Claude_<version>\...\Claude.exe`
@@ -162,8 +173,8 @@ powershell -ExecutionPolicy Bypass -File scripts\Build-Exe.ps1
 ```
 
 This uses [`ps2exe`](https://github.com/MScholtes/PS2EXE). Note that unsigned
-ps2exe binaries can trip SmartScreen / antivirus heuristics — the `.vbs`
-launcher created by `Setup.ps1` is the recommended, friction-free option.
+ps2exe binaries can trip SmartScreen / antivirus heuristics — the alias
+shortcuts created by `Setup.ps1` are the recommended, friction-free option.
 
 ---
 
@@ -281,7 +292,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Uninstall.ps1 -RemoveData
 | Symptom | Fix |
 |---|---|
 | "Claude Desktop app not found" | Install it from [claude.ai/download](https://claude.ai/download) and run `Setup.ps1` again. |
-| Shortcut does nothing | Run `scripts\Launch-Claude.ps1 -ProfileDir <dir>` directly in PowerShell to see the error. |
+| Shortcut does nothing | Check the shortcut *Target* is `...\WindowsApps\claude-desktop.exe --user-data-dir="..."`; if it still uses `wscript.exe launch.vbs`, your antivirus may be blocking it — re-run `Setup.ps1`. For script-launcher shortcuts, run `scripts\Launch-Claude.ps1 -ProfileDir <dir>` directly in PowerShell to see the error. |
 | Second window won't open | Make sure the two shortcuts use **different** `--user-data-dir` paths (check shortcut *Target*). |
 | Icon is blank or grey | Re-run `Setup.ps1` (current versions extract the icon to a stable `bin\claude.ico`, so it survives updates). If a stale thumbnail lingers, clear the icon cache: `ie4uinit.exe -show`, or `Stop-Process -Name explorer -Force; Start-Process explorer`. |
 | **"Failed to start Claude's workspace" / `VHDX file not found`** in a cloned profile | The profile's data dir is **outside `%APPDATA%`**, so the Cowork VM service can't find `rootfs.vhdx`. Re-run `Setup.ps1` (current version puts profiles under `%APPDATA%`). To migrate an existing profile without re-login, move `ClaudeProfiles\<name>` → `%APPDATA%\<name>` and update the shortcut's first argument to `%APPDATA%\<name>`. Do **not** use a junction/symlink for `vm_bundles` — the VM service refuses to open reparse points. |

@@ -32,7 +32,14 @@
 .PARAMETER ConfigDir
     Optional hashtable mapping a profile name to a Claude Code / Cowork config
     directory (CLAUDE_CONFIG_DIR). Use this to give a profile its own isolated
-    memory + settings store, separate from any other account.
+    memory + settings store, separate from any other account. A profile with a
+    config dir always uses the script launcher (a plain shortcut cannot set an
+    environment variable).
+
+.PARAMETER ScriptLauncher
+    Force every shortcut to use the old wscript -> launch.vbs -> PowerShell
+    launcher instead of pointing straight at the app's execution alias. Only
+    needed if the alias is missing or misbehaves on your machine.
 
 .EXAMPLE
     .\Setup.ps1
@@ -50,7 +57,8 @@ param(
     [string[]]$Profile = @('Work', 'Personal'),
     [string]$InstallDir = (Join-Path $env:USERPROFILE 'ClaudeProfiles'),
     [switch]$ReuseDefaultForWork,
-    [hashtable]$ConfigDir = @{}
+    [hashtable]$ConfigDir = @{},
+    [switch]$ScriptLauncher
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +165,23 @@ if (Export-AppIcon -ExePath $iconExe -IcoPath $icoPath) {
     Write-Warning "Could not extract a standalone icon; falling back to the app exe (icon may break after updates)."
 }
 
+# --- Pick the shortcut target ---------------------------------------------
+# Preferred: the App Execution Alias the Claude package itself registers
+# (uap5:ExecutionAlias "claude-desktop.exe"). Windows keeps this path stable
+# across app updates, it forwards command-line arguments (so --user-data-dir
+# reaches Claude.exe), and the shortcut launches the app directly -- no script
+# runs at click time. That matters on machines with endpoint protection that
+# blocks "VBScript starts PowerShell" (e.g. Kaspersky Adaptive Anomaly Control),
+# which kills the wscript -> launch.vbs -> powershell chain.
+# Fallback: the script launcher, which also handles -ConfigDir.
+$alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\claude-desktop.exe'
+$useAlias = (-not $ScriptLauncher) -and (Test-Path -LiteralPath $alias)
+if ($useAlias) {
+    Write-Host "Shortcuts will launch the app directly via $alias" -ForegroundColor Green
+} elseif (-not $ScriptLauncher) {
+    Write-Warning "App execution alias not found ($alias); falling back to the script launcher."
+}
+
 # --- Create a profile + desktop shortcut for each name --------------------
 $desktop = [Environment]::GetFolderPath('Desktop')
 $wsh = New-Object -ComObject WScript.Shell
@@ -182,13 +207,18 @@ foreach ($name in $Profile) {
 
     $lnkPath = Join-Path $desktop "Claude ($name).lnk"
     $sc = $wsh.CreateShortcut($lnkPath)
-    $sc.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
     if ($ConfigDir.ContainsKey($name)) {
+        # CLAUDE_CONFIG_DIR needs the script launcher to set the env var.
         $cfg = $ConfigDir[$name]
         New-Item -ItemType Directory -Force -Path $cfg | Out-Null
+        $sc.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
         $sc.Arguments = '"{0}" "{1}" "{2}"' -f $vbs, $dataDir, $cfg
-        Write-Host "      memory/config dir: $cfg"
+        Write-Host "      memory/config dir: $cfg (script launcher)"
+    } elseif ($useAlias) {
+        $sc.TargetPath = $alias
+        $sc.Arguments = '--user-data-dir="{0}"' -f $dataDir
     } else {
+        $sc.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
         $sc.Arguments = '"{0}" "{1}"' -f $vbs, $dataDir
     }
     $sc.IconLocation = $iconLocation

@@ -35,7 +35,7 @@ public static class OutputWindow
             UseLayoutRounding = true,
         };
         TextOptions.SetTextFormattingMode(w, TextFormattingMode.Ideal);
-        TextOptions.SetTextRenderingMode(w, TextRenderingMode.Grayscale);
+        TextOptions.SetTextRenderingMode(w, TextRenderingMode.Auto);
         w.SetResourceReference(Window.BackgroundProperty, "BgBrush");
         w.SourceInitialized += (_, _) => ThemeManager.ApplyTitleBar(w);
         w.Show();

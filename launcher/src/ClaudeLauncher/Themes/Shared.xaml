@@ -21,7 +21,7 @@
 
     <Style x:Key="BaseButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Height" Value="28" />
         <Setter Property="MinWidth" Value="60" />
@@ -103,7 +103,7 @@
     <Style x:Key="LinkButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -213,7 +213,7 @@
     <!-- Tray menu = Claude dropdown: fill, 1px border, radius 10; items hover radius 6 (global constraints). -->
     <Style x:Key="TrayMenu" TargetType="ContextMenu">
         <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="HasDropShadow" Value="False" />
         <Setter Property="MinWidth" Value="200" />

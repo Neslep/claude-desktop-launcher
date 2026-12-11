@@ -7,9 +7,9 @@
         WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
         Background="{DynamicResource BgBrush}"
         Foreground="{DynamicResource TextBrush}"
-        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        FontFamily="{DynamicResource UiFont}" FontSize="14"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto">
     <!-- Custom frame (spec 7.6 + controller ruling A): WindowChrome keeps the native resize frame, Aero Snap and
          maximize-to-work-area; corners are rounded in code (DWM on Windows 11, window region on Windows 10). -->
     <WindowChrome.WindowChrome>
@@ -38,26 +38,26 @@
                         </Grid.ColumnDefinitions>
 
                         <Border Width="30" Height="30" CornerRadius="15" Background="{Binding AvatarBrush}" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Initial}" Foreground="White" FontWeight="SemiBold" FontSize="13"
+                            <TextBlock Text="{Binding Initial}" Foreground="White" FontWeight="SemiBold" FontSize="14"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
 
                         <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                                 <Border Style="{StaticResource Pill}"
                                         Visibility="{Binding HasPlan, Converter={StaticResource BoolVis}}"
                                         ToolTip="Gói tài khoản">
-                                    <TextBlock Text="{Binding Plan}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding Plan}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                                 </Border>
                                 <Border Style="{StaticResource Pill}"
                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}">
-                                    <TextBlock Text="Đang mở" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock Text="Đang mở" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
                                 </Border>
                             </StackPanel>
-                            <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                            <TextBlock Margin="0,2,0,0" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                                        Text="{Binding DetailLine}" />
-                            <TextBlock Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
+                            <TextBlock Margin="0,3,0,0" FontSize="13" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
                                        Text="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
 
@@ -65,8 +65,8 @@
                                     Visibility="{Binding HasUsage, Converter={StaticResource BoolVis}}"
                                     ToolTip="Hạn mức tuần đã dùng · ngày đặt lại">
                             <DockPanel Margin="0,0,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding ResetText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{Binding PctText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ResetText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{Binding PctText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
                             </DockPanel>
                             <Border Height="4" CornerRadius="2" Background="{DynamicResource BarTrackBrush}" ClipToBounds="True">
                                 <Grid>
@@ -142,7 +142,7 @@
                     <Path Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
                           Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Data="M 12,2 L 12,22 M 2,12 L 22,12 M 4.9,4.9 L 19.1,19.1 M 19.1,4.9 L 4.9,19.1" />
-                    <TextBlock Text="Claude Launcher" FontSize="12" VerticalAlignment="Center"
+                    <TextBlock Text="Claude Launcher" FontSize="13" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                 </StackPanel>
             </DockPanel>
@@ -201,7 +201,7 @@
                     <Border Grid.Row="2" Margin="0,0,0,12" Padding="12,8" CornerRadius="8"
                             Background="{DynamicResource DangerSoftBrush}"
                             Visibility="{Binding HasNotice, Converter={StaticResource BoolVis}}">
-                        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" FontSize="13" />
                     </Border>
         
                     <!-- profile list -->
@@ -212,7 +212,7 @@
                             </ScrollViewer>
                             <StackPanel Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380"
                                         Visibility="{Binding HasRows, Converter={StaticResource InvBoolVis}}">
-                                <TextBlock Text="Chưa có profile Claude nào" FontWeight="SemiBold" FontSize="15"
+                                <TextBlock Text="Chưa có profile Claude nào" FontWeight="SemiBold" FontSize="16"
                                            HorizontalAlignment="Center" Margin="0,0,0,6" />
                                 <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
                                            Text="Chạy scripts\Setup.ps1 để tạo các shortcut “Claude (tên)” trên Desktop (dạng mới hoặc dạng launch.vbs cũ đều được nhận), rồi mở lại launcher. Profile có thư mục cấu hình riêng (-ConfigDir) không được nhập. Danh sách được lưu ở %LOCALAPPDATA%\ClaudeLauncher\profiles.json." />
@@ -253,7 +253,7 @@
                             </Grid>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding SyncTitle}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding SyncDetail}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                <TextBlock Text="{Binding SyncDetail}" FontSize="13" Foreground="{DynamicResource MutedBrush}"
                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding SyncDetail}" />
                             </StackPanel>
                             <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Xem chi tiết" Margin="12,0,12,0"

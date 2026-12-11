@@ -6,7 +6,7 @@
         Background="Transparent"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Foreground="{DynamicResource TextBrush}"
-        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        FontFamily="{DynamicResource UiFont}" FontSize="14"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
     <!-- dialog panel: radius 12, 1px border, flat -->
     <Border CornerRadius="12" Background="{DynamicResource DialogBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
@@ -17,9 +17,9 @@
         <StackPanel Margin="0,0,0,20">
             <!-- header row: title + close (Claude dialog style) -->
             <DockPanel Margin="20,12,10,8" Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
-                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8BB;" FontSize="10"
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8BB;" FontSize="11"
                         ToolTip="Đóng" AutomationProperties.Name="Đóng" Click="OnCloseX" />
-                <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
+                <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"
                            TextWrapping="Wrap" Text="Đồng bộ phiên" />
             </DockPanel>
             <StackPanel Margin="20,0,20,0">
@@ -38,19 +38,19 @@
             <StackPanel x:Name="PlanPanel" Visibility="Collapsed">
                 <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,2,0,10">
                     <UniformGrid Columns="4">
-                        <StackPanel><TextBlock x:Name="AddCount" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="thêm" Foreground="{DynamicResource MutedBrush}" FontSize="12" /></StackPanel>
-                        <StackPanel><TextBlock x:Name="UpdateCount" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="cập nhật" Foreground="{DynamicResource MutedBrush}" FontSize="12" /></StackPanel>
-                        <StackPanel><TextBlock x:Name="DeleteCount" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="xoá" Foreground="{DynamicResource MutedBrush}" FontSize="12" /></StackPanel>
-                        <StackPanel><TextBlock x:Name="ConflictCount" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="xung đột" Foreground="{DynamicResource MutedBrush}" FontSize="12" /></StackPanel>
+                        <StackPanel><TextBlock x:Name="AddCount" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="thêm" Foreground="{DynamicResource MutedBrush}" FontSize="13" /></StackPanel>
+                        <StackPanel><TextBlock x:Name="UpdateCount" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="cập nhật" Foreground="{DynamicResource MutedBrush}" FontSize="13" /></StackPanel>
+                        <StackPanel><TextBlock x:Name="DeleteCount" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="xoá" Foreground="{DynamicResource MutedBrush}" FontSize="13" /></StackPanel>
+                        <StackPanel><TextBlock x:Name="ConflictCount" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="xung đột" Foreground="{DynamicResource MutedBrush}" FontSize="13" /></StackPanel>
                     </UniformGrid>
                 </Border>
-                <TextBlock x:Name="TargetsText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock x:Name="TargetsText" Foreground="{DynamicResource MutedBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <StackPanel x:Name="DeletedPanel" Visibility="Collapsed" Margin="0,0,0,8">
                     <TextBlock Text="Phiên sẽ bị xoá:" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,0,4" />
                     <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="DeletedList">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding StringFormat='•  {0}'}" TextTrimming="CharacterEllipsis" FontSize="12" /></DataTemplate>
+                                <DataTemplate><TextBlock Text="{Binding StringFormat='•  {0}'}" TextTrimming="CharacterEllipsis" FontSize="13" /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
@@ -60,13 +60,13 @@
                     <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ConflictList">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding StringFormat='•  {0}'}" TextTrimming="CharacterEllipsis" FontSize="12" /></DataTemplate>
+                                <DataTemplate><TextBlock Text="{Binding StringFormat='•  {0}'}" TextTrimming="CharacterEllipsis" FontSize="13" /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
                 </StackPanel>
                 <TextBlock Text="Script sẽ sao lưu trước khi ghi. Đừng mở Claude cho tới khi xong."
-                           Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                           Foreground="{DynamicResource MutedBrush}" FontSize="13" TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- result -->
@@ -77,19 +77,19 @@
                 </StackPanel>
                 <ItemsControl x:Name="WarningList" Margin="0,0,0,6">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DangerBrush}" /></DataTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource DangerBrush}" /></DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock x:Name="BackupLabel" Text="Thư mục sao lưu:" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                <TextBlock x:Name="BackupLabel" Text="Thư mục sao lưu:" Foreground="{DynamicResource MutedBrush}" FontSize="13" />
                 <TextBox x:Name="BackupBox" IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                         Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" FontSize="12" />
+                         Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" FontSize="13" />
             </StackPanel>
 
             <!-- error -->
             <Border x:Name="ErrorPanel" Visibility="Collapsed" CornerRadius="8" Background="{DynamicResource DangerSoftBrush}" Padding="10,8">
             <TextBox x:Name="ErrorBox" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="220"
                      VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"
-                     Foreground="{DynamicResource DangerBrush}" FontSize="12" />
+                     Foreground="{DynamicResource DangerBrush}" FontSize="13" />
             </Border>
 
             <DockPanel Margin="0,16,0,0" LastChildFill="False">

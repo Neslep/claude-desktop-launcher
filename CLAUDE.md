@@ -63,7 +63,31 @@ scripts/
   Setup.ps1           # installer: copies scripts to %USERPROFILE%\ClaudeProfiles\bin, extracts a stable bin\claude.ico, makes profiles + desktop shortcuts; -ConfigDir hashtable maps a profile to its own memory store
   Uninstall.ps1       # removes shortcuts (and optionally profile data)
   Build-Exe.ps1       # optional: wrap Launch-Claude.ps1 into an .exe via ps2exe
+launcher/             # Claude Launcher: C# / .NET 8 WPF app (see below)
+  Build-Launcher.ps1  # dotnet test + publish -> dist\ClaudeLauncher.exe (framework-dependent single file)
+  Install-Launcher.ps1# copy exe to %USERPROFILE%\ClaudeProfiles\bin + one "Claude Launcher.lnk" on the Desktop (icon = exe's embedded icon)
+  src/ClaudeLauncher.Core/  # UI-free logic (profiles, usage, process scan/quit, sync flow, settings, geometry)
+  src/ClaudeLauncher/       # WPF UI, tray, theme
+  tests/                    # xUnit
 ```
+
+### `launcher/` (C# / .NET 8, WPF)
+
+This is the **documented exception** to "PowerShell, dependency-free": building needs the .NET 8 SDK.
+It still follows the core mechanism (opens Claude via the `claude-desktop.exe` alias +
+`--user-data-dir`, no admin, never edits the Claude app, does not change `Setup.ps1` or the sync core
+`sync-sessions.ps1`). Its data lives in `%LOCALAPPDATA%\ClaudeLauncher`. Safety invariants - do not
+weaken:
+
+- **Never run sync `-Mode Apply` while any main Claude process is running** (strict scan that fails
+  closed, repeated right before apply).
+- **Quit is verify-then-act**: re-read the pid's live `--user-data-dir` immediately before
+  signalling; never close/kill the Claude that hosts your own session.
+- **Tokens are never persisted**: sent only to `https://api.anthropic.com`, never written to disk,
+  log or cache, never refreshed. Usage failures must not block opening Claude or syncing.
+- **Fonts are never committed**: Anthropic Sans/Serif are read from the installed Claude at runtime
+  (git-ignored `*.ttf`/`*.woff2`).
+- Sync runs as `powershell.exe -NoProfile -File ...` (never `-ExecutionPolicy Bypass`).
 
 ## Conventions
 

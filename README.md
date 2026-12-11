@@ -167,6 +167,103 @@ launcher created by `Setup.ps1` is the recommended, friction-free option.
 
 ---
 
+## Claude Launcher (WPF app)
+
+`launcher/` holds **Claude Launcher**, a small C# / .NET 8 (WPF) app that replaces the four
+"Claude 1..4" desktop shortcuts and the terminal "Sync Claude sessions" shortcut with one window
+(plus a tray icon):
+
+- opens any profile's Claude through the app's `claude-desktop.exe` alias with its own
+  `--user-data-dir` (same isolation mechanism as the scripts above);
+- shows per-profile usage (read with each account's own token, sent only to
+  `https://api.anthropic.com`; tokens are never written to disk, logged or cached);
+- syncs the Claude Code session list between accounts (wraps `sync-sessions.ps1`);
+- light/dark theme, zoom (Ctrl +/-/0, Ctrl+wheel), remembered window position, per-monitor DPI.
+
+The existing shortcuts and scripts are left untouched.
+
+### Build and install
+
+Needs the **.NET 8 SDK** on the machine that builds (the installed app is framework-dependent).
+No admin rights are required for any step.
+
+```powershell
+powershell -NoProfile -File launcher\Build-Launcher.ps1     # tests + publish -> dist\ClaudeLauncher.exe
+powershell -NoProfile -File launcher\Install-Launcher.ps1   # copy to bin\ + desktop shortcut
+```
+
+`Install-Launcher.ps1` copies the exe to `%USERPROFILE%\ClaudeProfiles\bin\ClaudeLauncher.exe` and
+creates one `Claude Launcher.lnk` on the Desktop (icon = the exe's embedded icon). It is safe to
+re-run. If the installed launcher is running it stops and asks you to quit it first (tray icon >
+Thoat). Note that `Build-Exe.ps1` (ps2exe) also writes `dist\ClaudeLauncher.exe`; build the
+launcher with `Build-Launcher.ps1` before installing.
+
+### First run
+
+Start **Claude Launcher** from the Desktop. It reads your existing profile folders, lists them with
+usage, and opens a profile with one click. Closing the window hides it to the tray; tray menu >
+**Thoat** quits.
+
+### Fonts
+
+The UI uses Claude Desktop's own **Anthropic Sans / Anthropic Serif**. They are read at runtime from
+the locally installed Claude app and unpacked to `%LOCALAPPDATA%\ClaudeLauncher\fonts\`. They are
+**never committed or redistributed** (`*.ttf`, `*.woff2` etc. are git-ignored); if unavailable the
+launcher falls back to Segoe UI Variable / Georgia.
+
+### Data files
+
+Everything lives in `%LOCALAPPDATA%\ClaudeLauncher\`: `profiles.json`, `settings.json`,
+`usage-cache.json`, `launcher.log` (and `fonts\`). No tokens are stored there.
+
+### Session sync safety
+
+Sync **quits every running Claude first** (including the one you may be chatting in), then runs
+preview -> you confirm -> apply, with a backup taken before any change and an integrity check
+afterwards. Apply never runs while any main Claude process is alive, and each quit is verified by
+pid and live `--user-data-dir` before signalling. A failure to read usage never blocks opening
+Claude or syncing.
+
+### Antivirus (Kaspersky)
+
+The exe is self-built and unsigned, and it runs `powershell.exe` (sync) and reads other apps'
+tokens (usage), which heuristics may flag. If it is blocked, add an exception for
+`%USERPROFILE%\ClaudeProfiles\bin\ClaudeLauncher.exe` in Kaspersky yourself; neither the launcher
+nor the installer changes security settings.
+
+### Uninstall the launcher
+
+Quit it, then delete `%USERPROFILE%\ClaudeProfiles\bin\ClaudeLauncher.exe`, the Desktop
+`Claude Launcher.lnk`, and the folder `%LOCALAPPDATA%\ClaudeLauncher\`.
+
+### Manual verification (things automated tests cannot cover)
+
+Session sync (this quits all Claude, so save your work first):
+
+1. Open the launcher > **Dong bo** with at least one Claude open; the dialog lists exactly those profiles.
+2. Click **Thoat het va dong bo**: every Claude quits within seconds (if one does not, a force-quit prompt appears).
+3. Check the preview summary (counts, deleted/conflicting titles) > **Ap dung**.
+4. The result must read **INTEGRITY OK** with the backup folder; on WARNING, note the backup path and report it.
+5. Reopen a Claude from the launcher: its session list is complete and the sync bar says "Da khop".
+
+Window, DPI and tray:
+
+1. Frame: four 12 px rounded corners, 1 px grey border, no specks; caption-button hover states.
+2. Title bar: drag, double-click maximize/restore, Alt+Space menu, Aero Snap / Win+Arrow.
+3. Maximized does not cover the taskbar; title text and close button fully visible.
+4. Zoom via Ctrl +/-/0, numpad +/-, Ctrl+wheel; close to tray, **Thoat**, restart: zoom, size,
+   position and maximized state return.
+5. **Tray click-away (least tested):** right-click the tray icon; the menu is rounded and appears
+   by the cursor; clicking elsewhere or Esc closes it; profile items are disabled while the sync
+   dialog is open. Report it if the menu stays open.
+6. Change Windows scaling 100/125/150/200% with the launcher open (no restart needed; text and
+   borders stay sharp); drag the window between monitors of different DPI.
+7. RDP from a high-DPI client: set zoom 75%, reconnect at another resolution; the window stays
+   on-screen. Removing the monitor it was on makes it reopen centred on the primary.
+8. Windows 11 DWM rounded-corner path is implemented but not yet verified on real hardware.
+
+---
+
 ## Uninstall
 
 ```powershell

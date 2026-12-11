@@ -122,8 +122,9 @@ Bố cục: mockup có A (lưới 2×2) và B (danh sách) — người dùng ch
 └────────────────────────────────────────────────────────┘
 ```
 
-- Phong cách Claude: sáng nền `#F5F4EE`, thẻ `#FFFFFF`, viền `#E3E0D5`, chữ `#3D3929`,
-  phụ `#83807A`, nhấn `#C96442`; tối nền `#262624`, thẻ `#30302E`, chữ `#ECE9E1`, nhấn `#D97757`.
+- Phong cách Claude Desktop **hiện tại** (người dùng gửi ảnh 2026-12-11; bảng màu kem/nâu cũ đã lỗi thời): xám trung tính, không ánh nâu.
+  Tối: dark bg `#191919`, surface/side `#1F1F1F`, card = bg with 1px border `#303030`, hover `#2A2A2A`, selected `#404040`, input `#303030`, text `#E8E8E8`, muted `#9C9C9C`, accent `#D97757`.
+  Sáng: light bg `#FFFFFF`, surface `#F7F7F7`, card = bg with 1px border `#E5E5E5`, hover `#F0F0F0`, selected `#E8E8E8`, text `#1F1F1F`, muted `#737373`, accent `#C96442`.
   Tiêu đề serif (Georgia làm dự phòng cho font Claude vốn không có sẵn), thân chữ
   Segoe UI Variable/Segoe UI. Bo góc 12–14 px, viền mảnh, ít bóng. Mockup tham chiếu:
   `.superpowers/brainstorm/119-1796961104/content/launcher-layout.html`.

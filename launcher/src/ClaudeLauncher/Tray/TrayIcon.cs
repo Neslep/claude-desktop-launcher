@@ -42,11 +42,16 @@ public sealed class TrayIcon : IDisposable
         if (_menu is { IsOpen: true }) { _menu.IsOpen = false; return; }
         try
         {
-            _sink ??= new HwndSource(new HwndSourceParameters("ClaudeLauncherTraySink") { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000) });
+            if (_sink is null)
+            {
+                _sink = new HwndSource(new HwndSourceParameters("ClaudeLauncherTraySink") { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000) });
+                _sink.AddHook(SinkHook);
+            }
             Native.BringToForeground(_sink.Handle);
             var cursor = Native.CursorPos();
             var scale = Native.ScaleAt(cursor);
             var menu = Build();
+            menu.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { menu.IsOpen = false; e.Handled = true; } };
             menu.Placement = PlacementMode.AbsolutePoint;
             menu.HorizontalOffset = cursor.X / scale;
             menu.VerticalOffset = cursor.Y / scale;
@@ -56,6 +61,14 @@ public sealed class TrayIcon : IDisposable
             menu.IsOpen = true;
         }
         catch (Exception ex) { Log.Write($"tray menu failed: {ex.GetType().Name}"); }
+    }
+
+    /// <summary>Esc while the hidden sink (not the menu) has keyboard focus still closes the menu.</summary>
+    private nint SinkHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        const int WM_KEYDOWN = 0x0100, VK_ESCAPE = 0x1B;
+        if (msg == WM_KEYDOWN && wParam == VK_ESCAPE && _menu is { IsOpen: true }) { _menu.IsOpen = false; handled = true; }
+        return 0;
     }
 
     /// <summary>Places the menu like a native tray menu (bottom-left corner at the cursor, flipped to stay inside the
@@ -75,7 +88,9 @@ public sealed class TrayIcon : IDisposable
             Native.MoveWindow(hwnd, (int)x, (int)y);
         }
         Native.BringToForeground(hwnd);
-        menu.Focus();
+        // keyboard: arrows move from the first enabled item, Enter runs it, Esc closes
+        if (menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEnabled) is { } first) first.Focus();
+        else menu.Focus();
     }
 
     private ContextMenu Build()

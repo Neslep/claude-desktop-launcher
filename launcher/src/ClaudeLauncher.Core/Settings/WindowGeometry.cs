@@ -44,6 +44,45 @@ public static class WindowGeometry
     public static double ChromeRegionRadius(double visualRadius) => visualRadius * 2;
 }
 
+/// <summary>Off-screen test in PHYSICAL PIXELS (spec 7.6/7.6b). Per-monitor DIP spaces do not form one coordinate
+/// system on mixed-DPI setups (holes/overlaps), so the reliable check uses the real window rect and every monitor's
+/// real work area.</summary>
+public static class ScreenFitPx
+{
+    public const double MinVisibleWidthDip = 100;
+    public const double CaptionHeightDip = 40;
+
+    /// <summary>
+    /// Returns <paramref name="windowPx"/> unchanged if, on some monitor, the caption strip (top 40 DIP, at least
+    /// 100 DIP wide — both converted with that monitor's scale) lies inside its work area. Otherwise the window is
+    /// centred on the primary work area: its DIP size (at <paramref name="windowScale"/>) re-expressed at the primary's
+    /// scale, shrunk to fit.
+    /// </summary>
+    public static Rect EnsureOnScreen(Rect windowPx, double windowScale,
+                                      IReadOnlyList<(Rect WorkPx, double Scale)> monitors, int primaryIndex)
+    {
+        if (monitors.Count == 0 || windowPx.IsEmpty) return windowPx;
+        foreach (var (work, s0) in monitors)
+        {
+            var s = Sane(s0);
+            var stripH = Math.Min(CaptionHeightDip * s, windowPx.Height);
+            var strip = new Rect(windowPx.Left, windowPx.Top, windowPx.Width, stripH);
+            var i = Rect.Intersect(strip, work);
+            if (!i.IsEmpty && i.Width >= Math.Min(MinVisibleWidthDip * s, windowPx.Width) - 0.5
+                           && i.Height >= stripH - 0.5)
+                return windowPx;
+        }
+        var (pw, ps0) = monitors[primaryIndex >= 0 && primaryIndex < monitors.Count ? primaryIndex : 0];
+        var ps = Sane(ps0);
+        var k = ps / Sane(windowScale);
+        var w = Math.Min(Math.Round(windowPx.Width * k), pw.Width);
+        var h = Math.Min(Math.Round(windowPx.Height * k), pw.Height);
+        return new Rect(Math.Round(pw.Left + (pw.Width - w) / 2), Math.Round(pw.Top + (pw.Height - h) / 2), w, h);
+    }
+
+    private static double Sane(double s) => s > 0 && double.IsFinite(s) ? s : 1.0;
+}
+
 /// <summary>What to persist about the window's bounds and maximized state (spec 7.6).</summary>
 public static class WindowStateCapture
 {

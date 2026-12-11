@@ -55,6 +55,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const double CaptionHeight = 40;
     private readonly DispatcherTimer _recheckTimer;
     private readonly DispatcherTimer _toastTimer;
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
+    private readonly DispatcherTimer _saveTimer;
     private readonly bool _dwmCorners = WindowGeometry.UseDwmCorners(Environment.OSVersion.Version.Build);
     private WindowState _lastNonMinimized = WindowState.Normal;
 
@@ -79,6 +81,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _recheckTimer.Tick += (_, _) => { _recheckTimer.Stop(); RecheckScreen(); };
         _toastTimer = new DispatcherTimer { Interval = ToastTime };
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ZoomToast.Visibility = Visibility.Collapsed; };
+        _saveTimer = new DispatcherTimer { Interval = SaveDelay };
+        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveSettings(); };
 
         ConfigureChrome();
         SourceInitialized += OnSourceInitialized;
@@ -522,6 +526,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ThemeManager.ApplyTitleBar(this);
         if (_dwmCorners && !Native.TrySetDwmRoundCorners(new WindowInteropHelper(this).Handle))
             Log.Write("window: DWM corner preference not accepted");
+        UpdateFrame(); // a window restored maximized gets its inset before the first frame
+        // Left/Top were applied before the HWND existed (creation DPI); re-check in physical pixels.
+        if (WindowState == WindowState.Normal) EnsureOnScreenPx("startup");
+    }
+
+    /// <summary>Physical-pixel off-screen fix (mixed-DPI safe); see <see cref="ScreenFitPx"/>.</summary>
+    private void EnsureOnScreenPx(string why)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != 0 && Native.EnsureWindowOnScreen(hwnd, VisualTreeHelper.GetDpi(this).DpiScaleX))
+            Log.Write($"window: moved back on screen ({why})");
     }
 
     /// <summary>Corner radius, border and caption for the current state. Maximized: no radius/border and an inset equal
@@ -538,7 +553,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         CloseButton.Tag = new CornerRadius(0, max ? 0 : r - 1, 0, 0);
         Dim.CornerRadius = new CornerRadius(0, 0, max ? 0 : r - 1, max ? 0 : r - 1);
         Chrome.CaptionHeight = CaptionHeight + inset.Top;
-        MaxButton.Content = max ? "" : "";
+        MaxButton.Content = max ? "\uE923" : "\uE922"; // ChromeRestore : ChromeMaximize
         var tip = max ? "Khôi phục" : "Phóng to";
         MaxButton.ToolTip = tip;
         AutomationProperties.SetName(MaxButton, tip);
@@ -598,17 +613,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             if (new WindowInteropHelper(this).Handle == 0) return;
-            if (WindowState == WindowState.Normal)
-            {
-                var (areas, primary) = Native.WorkAreasInDips();
-                var cur = new Rect(Left, Top, ActualWidth, ActualHeight);
-                var r = ScreenFit.EnsureOnScreen(cur, areas, primary);
-                if (r != cur)
-                {
-                    Log.Write("window: moved back on screen");
-                    Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
-                }
-            }
+            if (WindowState == WindowState.Normal) EnsureOnScreenPx("recheck");
             UpdateFrame();
             Tray?.RefreshIcon();
             InvalidateVisual();
@@ -658,7 +663,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
         SetZoom(e.Delta > 0 ? ZoomSteps.Next(_settings.Zoom) : ZoomSteps.Prev(_settings.Zoom));
         e.Handled = true;
-        SaveSettings();
+        // a wheel spin is many steps: save once it settles (closing saves anyway)
+        _saveTimer.Stop();
+        _saveTimer.Start();
     }
 
     // ── remembered state ──
@@ -729,6 +736,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewCts?.Cancel();
         _runTimer.Stop();
         _usageTimer.Stop();
+        _saveTimer.Stop();
         _recheckTimer.Stop();
         DetachSystemEvents();
         Close();

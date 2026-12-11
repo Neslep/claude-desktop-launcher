@@ -108,6 +108,23 @@ internal static class Native
 
     public static Rect? WindowRect(nint hwnd) => hwnd != 0 && GetWindowRect(hwnd, out var r) ? r.ToRect() : null;
 
+    /// <summary>Physical-pixel off-screen fix: the window must show its caption strip on some monitor; otherwise it
+    /// is centred on the primary work area. Returns true if the window was moved.</summary>
+    public static bool EnsureWindowOnScreen(nint hwnd, double windowScale)
+    {
+        try
+        {
+            if (WindowRect(hwnd) is not { } wr) return false;
+            var mons = Monitors();
+            var fit = ScreenFitPx.EnsureOnScreen(wr, windowScale, mons.Select(m => (m.Px, m.Scale)).ToList(),
+                                                 mons.FindIndex(m => m.Primary));
+            if (fit == wr) return false;
+            SetWindowPos(hwnd, 0, (int)fit.X, (int)fit.Y, (int)fit.Width, (int)fit.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+            return true;
+        }
+        catch { return false; }
+    }
+
     public static void MoveWindow(nint hwnd, int x, int y) =>
         SetWindowPos(hwnd, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 

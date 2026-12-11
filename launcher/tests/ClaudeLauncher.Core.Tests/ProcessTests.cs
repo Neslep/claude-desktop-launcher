@@ -44,6 +44,13 @@ public class ProcessTests
     }
 
     [Fact]
+    public void LaunchDirOf_NonClaudeOrMissingPid_IsNull()
+    {
+        Assert.Null(ClaudeProcessScanner.LaunchDirOf(Environment.ProcessId, AppData));
+        Assert.Null(ClaudeProcessScanner.LaunchDirOf(int.MaxValue - 1, AppData));
+    }
+
+    [Fact]
     public void ParseMain_NullExeOrCmd_IsNull()
     {
         Assert.Null(ClaudeProcessScanner.ParseMain(4, null, "x", AppData));

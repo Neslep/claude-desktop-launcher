@@ -34,20 +34,34 @@ public static class ClaudeQuitter
 
         using (proc)
         {
+            // One deadline covers both the send phase and the wait for exit.
+            var deadline = Stopwatch.StartNew();
+            uint RemainingMs() =>
+                (uint)Math.Max(0, (timeout - deadline.Elapsed).TotalMilliseconds);
             try
             {
                 if (proc.HasExited) return true;
-                foreach (var hwnd in TopLevelWindows(pid))
-                {
-                    if (proc.HasExited) break;
-                    if (OwnerPid(hwnd) != pid) continue;
-                    SendMessageTimeout(hwnd, WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP,
-                        SMTO_ABORTIFHUNG, SendTimeoutMs, out _);
-                    SendMessageTimeout(hwnd, WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP,
-                        SMTO_ABORTIFHUNG, SendTimeoutMs, out _);
-                }
 
-                using var cts = new CancellationTokenSource(timeout);
+                // Sends block (up to SendTimeoutMs each), so keep them off the caller's (UI) thread.
+                await Task.Run(() =>
+                {
+                    foreach (var hwnd in TopLevelWindows(pid))
+                    {
+                        if (proc.HasExited || RemainingMs() == 0) break;
+                        if (OwnerPid(hwnd) != pid) continue;
+                        SendMessageTimeout(hwnd, WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP,
+                            SMTO_ABORTIFHUNG, Math.Min(SendTimeoutMs, Math.Max(1, RemainingMs())), out _);
+                        // WM_ENDSESSION is sent whatever QUERYENDSESSION answered: the spike showed Claude
+                        // quits on ENDSESSION(wParam=1), and a veto/timeout on the query must not stop that.
+                        SendMessageTimeout(hwnd, WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP,
+                            SMTO_ABORTIFHUNG, Math.Min(SendTimeoutMs, Math.Max(1, RemainingMs())), out _);
+                    }
+                }).ConfigureAwait(false);
+
+                if (proc.HasExited) return true;
+                var left = timeout - deadline.Elapsed;
+                if (left <= TimeSpan.Zero) return false;
+                using var cts = new CancellationTokenSource(left);
                 await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
                 return true;
             }
@@ -62,6 +76,8 @@ public static class ClaudeQuitter
         try { using var p = Process.GetProcessById(pid); p.Kill(entireProcessTree: true); }
         catch (ArgumentException) { /* already gone */ }
         catch (InvalidOperationException) { /* exited meanwhile */ }
+        catch (System.ComponentModel.Win32Exception) { /* exiting / access lost meanwhile */ }
+        catch (AggregateException) { /* a child in the tree could not be killed (already exiting) */ }
     }
 
     private static List<nint> TopLevelWindows(int pid)

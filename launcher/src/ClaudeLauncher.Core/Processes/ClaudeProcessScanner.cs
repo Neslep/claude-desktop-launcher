@@ -48,16 +48,22 @@ public static class ClaudeProcessScanner
         return result;
     }
 
-    /// <summary>Re-reads one pid's command line; null if the process is gone or unreadable.</summary>
-    internal static string? ReadCommandLine(int pid)
+    /// <summary>
+    /// Re-reads the live exe path and command line of <paramref name="pid"/> and returns its launch dir,
+    /// or null if the process is gone, unreadable, or not a main Claude Desktop process.
+    /// Call it right before <see cref="ClaudeQuitter.TryCloseAsync"/> / <see cref="ClaudeQuitter.ForceKillTree"/>
+    /// to verify the pid still belongs to the intended profile.
+    /// </summary>
+    public static string? LaunchDirOf(int pid, string appData)
     {
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                $"SELECT CommandLine FROM Win32_Process WHERE ProcessId={pid}");
+                $"SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE ProcessId={pid}");
             using var items = searcher.Get();
             foreach (ManagementObject mo in items)
-                using (mo) return mo["CommandLine"] as string;
+                using (mo)
+                    return ParseMain(pid, mo["ExecutablePath"] as string, mo["CommandLine"] as string, appData)?.LaunchDir;
         }
         catch (Exception) { }
         return null;

@@ -55,8 +55,8 @@ public sealed class TrayIcon : IDisposable
             menu.Placement = PlacementMode.AbsolutePoint;
             menu.HorizontalOffset = cursor.X / scale;
             menu.VerticalOffset = cursor.Y / scale;
-            menu.Opened += (_, _) => OnOpened(menu, cursor);
-            menu.Closed += (_, _) => { if (ReferenceEquals(_menu, menu)) _menu = null; };
+            menu.Opened += (_, _) => { Log.Write("tray menu opened"); OnOpened(menu, cursor); };
+            menu.Closed += (_, _) => { Log.Write("tray menu closed"); if (ReferenceEquals(_menu, menu)) _menu = null; };
             _menu = menu;
             menu.IsOpen = true;
         }
@@ -87,7 +87,8 @@ public sealed class TrayIcon : IDisposable
             y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - r.Height));
             Native.MoveWindow(hwnd, (int)x, (int)y);
         }
-        Native.BringToForeground(hwnd);
+        // No SetForegroundWindow on the popup itself: it takes capture away from the open ContextMenu, which then
+        // closes immediately (the menu flashed and vanished). The hidden sink already holds the foreground.
         // keyboard: arrows move from the first enabled item, Enter runs it, Esc closes
         if (menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEnabled) is { } first) first.Focus();
         else menu.Focus();

@@ -196,6 +196,49 @@ public class SyncFlowTests
     }
 
     [Fact]
+    public async Task SyncFlow_ScanThrows_ShowsErrorAndDoesNotApply()
+    {
+        // Strict scan failing (e.g. WMI down) must fail closed: no close, no preview, no apply.
+        var h = new Harness();
+        var closed = 0;
+        var flow = new SyncFlow(
+            scan: () => throw new System.Runtime.InteropServices.COMException("WMI unavailable"),
+            tryClose: (_, _) => { closed++; return Task.FromResult(true); },
+            forceKill: _ => closed++,
+            preview: () => { h.PreviewCalls++; return Task.FromResult<IReadOnlyList<string>>(ChangesPreview); },
+            apply: () => { h.ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: d => d,
+            ui: h.Ui);
+
+        await flow.RunAsync();
+
+        Assert.Equal(new[] { "Error" }, h.Ui.Calls);
+        Assert.Equal(0, closed);
+        Assert.Equal(0, h.PreviewCalls);
+        Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ScanFailsBeforeApply_DoesNotApply()
+    {
+        var h = new Harness();
+        var calls = 0;
+        var flow = new SyncFlow(
+            scan: () => ++calls == 1 ? Array.Empty<ClaudeProc>() : throw new System.Runtime.InteropServices.COMException("WMI"),
+            tryClose: (_, _) => Task.FromResult(true),
+            forceKill: _ => { },
+            preview: () => Task.FromResult<IReadOnlyList<string>>(ChangesPreview),
+            apply: () => { h.ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: d => d,
+            ui: h.Ui);
+
+        await flow.RunAsync();
+
+        Assert.Equal(new[] { "ConfirmApply", "Error" }, h.Ui.Calls);
+        Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
     public async Task SyncFlow_PreviewThrows_ShowsError()
     {
         var h = new Harness();

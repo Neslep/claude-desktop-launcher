@@ -29,8 +29,15 @@ public static class ClaudeProcessScanner
         return new ClaudeProc(pid, dir);
     }
 
-    /// <summary>Lists every running Claude Desktop main process (one per open profile).</summary>
-    public static IReadOnlyList<ClaudeProc> Scan(string appData)
+    /// <summary>Lists every running Claude Desktop main process (one per open profile).
+    /// Lenient: a WMI failure yields an empty list — fine for display, never for safety gates.</summary>
+    public static IReadOnlyList<ClaudeProc> Scan(string appData) => Scan(appData, throwOnError: false);
+
+    /// <summary>Strict variant for safety gates (sync): a WMI failure throws, so "could not tell"
+    /// is never mistaken for "nothing running".</summary>
+    public static IReadOnlyList<ClaudeProc> ScanStrict(string appData) => Scan(appData, throwOnError: true);
+
+    private static IReadOnlyList<ClaudeProc> Scan(string appData, bool throwOnError)
     {
         var result = new List<ClaudeProc>();
         try
@@ -48,7 +55,7 @@ public static class ClaudeProcessScanner
                 }
             }
         }
-        catch (Exception) { /* WMI unavailable: report nothing running */ }
+        catch (Exception) when (!throwOnError) { /* WMI unavailable: report nothing running */ }
         return result;
     }
 

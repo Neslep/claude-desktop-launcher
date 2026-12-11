@@ -363,7 +363,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             forceKill: ClaudeQuitter.ForceKillTree);
 
         var flow = new SyncFlow(
-            scan: () => quitter.Remember(ClaudeProcessScanner.Scan(Paths.AppData)),
+            scan: () => quitter.Remember(ClaudeProcessScanner.ScanStrict(Paths.AppData)),
             tryClose: (pid, timeout) => Task.Run(() => quitter.TryCloseAsync(pid, timeout)),
             forceKill: quitter.ForceKill,
             preview: async () =>
@@ -376,7 +376,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             apply: async () =>
             {
                 // Last line of defence (global constraint): never Apply while any main Claude runs.
-                var running = await Task.Run(() => ClaudeProcessScanner.Scan(Paths.AppData));
+                var running = await Task.Run(() => ClaudeProcessScanner.ScanStrict(Paths.AppData));
                 if (running.Count > 0)
                     throw new InvalidOperationException(
                         $"{string.Join(", ", running.Select(p => NameOf(p.LaunchDir)))} đang mở nên không áp dụng. Không có gì bị thay đổi.");

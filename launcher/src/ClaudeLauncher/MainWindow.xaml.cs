@@ -564,7 +564,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // ── DPI / display / RDP changes (spec 7.6b) ──
 
     /// <summary>WPF (PerMonitorV2) already resizes the window to the suggested rect so its DIP size is unchanged;
-    /// never set Width/Height here. Only refresh the DPI-dependent bits.</summary>
+    /// never set Width/Height here. Refresh the DPI-dependent bits now, and re-check the on-screen fit once the
+    /// suggested rect has been applied (debounced).</summary>
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -572,6 +573,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UpdateFrame();
         Tray?.RefreshIcon();
         InvalidateVisual();
+        ScheduleRecheck("dpi changed");
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) => ScheduleRecheck("display settings changed");

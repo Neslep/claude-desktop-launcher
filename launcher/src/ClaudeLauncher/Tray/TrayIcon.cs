@@ -32,12 +32,18 @@ public sealed class TrayIcon : IDisposable
 
     // ───────────────────────── menu ─────────────────────────
 
+    /// <summary>Hidden window owned by this thread. Making it the foreground window before the menu opens gives the UI
+    /// thread the foreground (WPF popups are no-activate windows), so mouse capture sees clicks elsewhere and the menu
+    /// closes on click-away (the classic tray-menu SetForegroundWindow fix).</summary>
+    private HwndSource? _sink;
 
     private void ShowMenu()
     {
         if (_menu is { IsOpen: true }) { _menu.IsOpen = false; return; }
         try
         {
+            _sink ??= new HwndSource(new HwndSourceParameters("ClaudeLauncherTraySink") { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000) });
+            Native.BringToForeground(_sink.Handle);
             var cursor = Native.CursorPos();
             var scale = Native.ScaleAt(cursor);
             var menu = Build();
@@ -151,5 +157,6 @@ public sealed class TrayIcon : IDisposable
         if (_menu is not null) _menu.IsOpen = false;
         _icon.Visible = false;
         _icon.Dispose();
+        _sink?.Dispose();
     }
 }

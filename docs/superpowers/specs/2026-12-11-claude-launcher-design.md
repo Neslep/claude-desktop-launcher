@@ -163,9 +163,10 @@ Bố cục: mockup có A (lưới 2×2) và B (danh sách) — người dùng ch
     (bỏ hậu tố ` plan`).
   - Không có nhãn → suy từ `organization.organization_type`: `claude_pro` → `Pro`,
     `claude_max` → `Max`, khác → để trống badge. (Claude 1: `claude_pro`, không có nhãn → `Pro`.)
-  - `organization.subscription_status` ≠ `active` (Claude 1 đang `canceled`) → badge thêm
-    chữ nhỏ `đã huỷ`, màu phụ.
-- Lưu `plan`, `planStatus` vào cache hạn mức như email; không đọc được → giữ giá trị cache.
+  - **Chỉ hiện tên gói**, không hiện trạng thái gia hạn: `subscription_status` không đáng tin với
+    gói mua qua Apple (Claude 1 báo `canceled` dù người dùng vẫn đang gia hạn) — người dùng chốt
+    2026-12-11 "chỉ cần biết profile thuộc plan nào".
+- Lưu `plan` vào cache hạn mức như email; không đọc được → giữ giá trị cache.
 
 ### 7.3c Ẩn thông tin tài khoản *(người dùng yêu cầu 2026-12-11)*
 

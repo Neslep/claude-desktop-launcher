@@ -11,3 +11,8 @@ desktop.ini
 
 # Local profile data should never be committed
 ClaudeProfiles/
+
+# Launcher (C#) build output + SDD scratch
+.superpowers/
+launcher/**/bin/
+launcher/**/obj/

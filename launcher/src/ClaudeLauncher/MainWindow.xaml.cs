@@ -426,8 +426,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             var flow = new SyncFlow(
                 scan: () => quitter.Remember(ClaudeProcessScanner.ScanStrict(Paths.AppData)),
-                tryClose: (pid, timeout) => Task.Run(() => quitter.TryCloseAsync(pid, timeout)),
-                forceKill: quitter.ForceKill,
+                // Once the dialog is closed the launcher may be released (SyncDialogOpen) and the user may reopen a
+                // queued profile: never signal or kill anything after that. IsCancellationRequested is safe after Dispose.
+                tryClose: (pid, timeout) => closedCts.IsCancellationRequested
+                    ? Task.FromResult(false)
+                    : Task.Run(() => quitter.TryCloseAsync(pid, timeout)),
+                forceKill: pid => { if (!closedCts.IsCancellationRequested) quitter.ForceKill(pid); },
                 preview: async () =>
                 {
                     // Same bound as the background preview; also cancelled when the dialog closes.
@@ -450,6 +454,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 },
                 apply: async () =>
                 {
+                    if (closedCts.IsCancellationRequested)
+                        throw new SyncNotStartedException("Hộp thoại đồng bộ đã đóng nên không áp dụng. Không có gì bị thay đổi.");
                     // Last line of defence (global constraint): never Apply while any main Claude runs.
                     // A ClaudeScanException here also means the script never started.
                     var running = await Task.Run(() => ClaudeProcessScanner.ScanStrict(Paths.AppData));

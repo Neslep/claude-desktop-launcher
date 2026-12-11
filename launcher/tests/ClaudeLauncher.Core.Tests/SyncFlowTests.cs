@@ -312,6 +312,42 @@ public class SyncFlowTests
     }
 
     [Fact]
+    public async Task SyncFlow_DialogClosedDuringQuit_SignalsNothingMore()
+    {
+        // Mirrors MainWindow's delegates: once the dialog is closed, tryClose returns false without signalling,
+        // forceKill is a no-op, and the closed dialog answers "no" — the remaining queued Claudes are untouched.
+        var h = new Harness();
+        var closed = false;
+        var signalled = new List<int>();
+        var killed = new List<int>();
+        h.Ui.ForceAnswer = false;
+        var running = new List<ClaudeProc> { new(1, @"C:\x\Claude"), new(2, @"C:\x\Acc2"), new(3, @"C:\x\Acc3") };
+        var flow = new SyncFlow(
+            scan: () => running.ToList(),
+            tryClose: (pid, _) =>
+            {
+                if (closed) return Task.FromResult(false);
+                signalled.Add(pid);
+                running.RemoveAll(p => p.Pid == pid);
+                closed = true; // user closes the dialog right after the first Claude quit
+                return Task.FromResult(true);
+            },
+            forceKill: pid => { if (!closed) killed.Add(pid); },
+            preview: () => { h.PreviewCalls++; return Task.FromResult<IReadOnlyList<string>>(ChangesPreview); },
+            apply: () => { h.ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: d => d,
+            ui: h.Ui);
+
+        await flow.RunAsync();
+
+        Assert.Equal(new[] { 1 }, signalled);
+        Assert.Empty(killed);
+        Assert.Equal(0, h.PreviewCalls);
+        Assert.Equal(0, h.ApplyCalls);
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+    }
+
+    [Fact]
     public async Task SyncFlow_PreviewBlockedByAntivirus_ShowsHint()
     {
         var h = new Harness();

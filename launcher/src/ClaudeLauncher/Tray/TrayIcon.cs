@@ -40,7 +40,8 @@ public sealed class TrayIcon : IDisposable
             // MenuLabel carries the email only through IdentityMask (spec 7.3c).
             var item = new Forms.ToolStripMenuItem(row.MenuLabel, null, (_, _) => _window.Launch(row))
             {
-                ToolTipText = row.IsRunning ? $"Chuyển tới {row.Name}" : $"Mở {row.Name}",
+                ToolTipText = !_window.CanLaunch ? "Đang đồng bộ" : row.IsRunning ? $"Chuyển tới {row.Name}" : $"Mở {row.Name}",
+                Enabled = _window.CanLaunch, // never start Claude during a sync
             };
             _menu.Items.Add(item);
         }

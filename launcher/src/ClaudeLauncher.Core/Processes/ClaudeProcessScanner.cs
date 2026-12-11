@@ -7,6 +7,15 @@ namespace ClaudeLauncher.Core.Processes;
 /// <summary>A running Claude Desktop main (browser) process and the profile dir it was launched with.</summary>
 public record ClaudeProc(int Pid, string LaunchDir);
 
+/// <summary>One raw WMI Win32_Process row (path / command line are null when unreadable).</summary>
+public record ProcRow(int Pid, string? ExePath, string? CmdLine);
+
+/// <summary>The scan could not tell whether Claude is running (strict mode only).</summary>
+public class ClaudeScanException : Exception
+{
+    public ClaudeScanException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
 public static class ClaudeProcessScanner
 {
     /// <summary>
@@ -29,34 +38,62 @@ public static class ClaudeProcessScanner
         return new ClaudeProc(pid, dir);
     }
 
-    /// <summary>Lists every running Claude Desktop main process (one per open profile).
-    /// Lenient: a WMI failure yields an empty list — fine for display, never for safety gates.</summary>
-    public static IReadOnlyList<ClaudeProc> Scan(string appData) => Scan(appData, throwOnError: false);
-
-    /// <summary>Strict variant for safety gates (sync): a WMI failure throws, so "could not tell"
-    /// is never mistaken for "nothing running".</summary>
-    public static IReadOnlyList<ClaudeProc> ScanStrict(string appData) => Scan(appData, throwOnError: true);
-
-    private static IReadOnlyList<ClaudeProc> Scan(string appData, bool throwOnError)
+    /// <summary>
+    /// Turns raw <c>Claude.exe</c>/<c>claude-desktop.exe</c> rows into main Claude Desktop processes.
+    /// Strict (safety gates): a row whose path or command line is unreadable (e.g. an elevated Claude)
+    /// cannot be classified, so it throws — "cannot tell" must block, never count as "not running".
+    /// Readable non-main rows (renderers, the embedded Claude Code CLI) are ignored in both modes.
+    /// </summary>
+    public static IReadOnlyList<ClaudeProc> Classify(IEnumerable<ProcRow> rows, string appData, bool strict)
     {
         var result = new List<ClaudeProc>();
-        try
+        foreach (var r in rows)
         {
-            using var searcher = new ManagementObjectSearcher(
-                "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='Claude.exe'");
-            using var items = searcher.Get();
-            foreach (ManagementObject mo in items)
+            if (string.IsNullOrEmpty(r.ExePath) || r.CmdLine is null)
             {
-                using (mo)
-                {
-                    var pid = Convert.ToInt32(mo["ProcessId"]);
-                    var p = ParseMain(pid, mo["ExecutablePath"] as string, mo["CommandLine"] as string, appData);
-                    if (p is not null) result.Add(p);
-                }
+                if (strict)
+                    throw new ClaudeScanException(
+                        $"Không đọc được thông tin một tiến trình Claude (pid {r.Pid}), có thể nó chạy với quyền cao hơn. " +
+                        "Hãy tự thoát mọi cửa sổ Claude (kể cả ở khay hệ thống) rồi đồng bộ lại.");
+                continue;
             }
+            var p = ParseMain(r.Pid, r.ExePath, r.CmdLine, appData);
+            if (p is not null) result.Add(p);
         }
-        catch (Exception) when (!throwOnError) { /* WMI unavailable: report nothing running */ }
         return result;
+    }
+
+    /// <summary>Lists every running Claude Desktop main process (one per open profile).
+    /// Lenient: WMI failures and unreadable rows are skipped — fine for display, never for safety gates.</summary>
+    public static IReadOnlyList<ClaudeProc> Scan(string appData)
+    {
+        try { return Classify(QueryRows(), appData, strict: false); }
+        catch (Exception) { return Array.Empty<ClaudeProc>(); } // WMI unavailable: report nothing running
+    }
+
+    /// <summary>Strict variant for safety gates (sync): a WMI failure or an unreadable Claude row throws
+    /// <see cref="ClaudeScanException"/>, so "could not tell" is never mistaken for "nothing running".</summary>
+    public static IReadOnlyList<ClaudeProc> ScanStrict(string appData)
+    {
+        List<ProcRow> rows;
+        try { rows = QueryRows(); }
+        catch (Exception ex)
+        {
+            throw new ClaudeScanException("Không kiểm tra được Claude nào đang chạy (WMI lỗi), nên chưa đồng bộ. Thử lại sau.", ex);
+        }
+        return Classify(rows, appData, strict: true);
+    }
+
+    private static List<ProcRow> QueryRows()
+    {
+        var rows = new List<ProcRow>();
+        using var searcher = new ManagementObjectSearcher(
+            "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='Claude.exe' OR Name='claude-desktop.exe'");
+        using var items = searcher.Get();
+        foreach (ManagementObject mo in items)
+            using (mo)
+                rows.Add(new ProcRow(Convert.ToInt32(mo["ProcessId"]), mo["ExecutablePath"] as string, mo["CommandLine"] as string));
+        return rows;
     }
 
     /// <summary>

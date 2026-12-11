@@ -58,7 +58,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ApplyWindowSettings();
 
         _runTimer = new DispatcherTimer { Interval = RunScanInterval };
-        _runTimer.Tick += (_, _) => _ = ScanRunningAsync();
+        // Cheap running-state poll: only while the window is shown and not minimized.
+        _runTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = ScanRunningAsync(); };
         _usageTimer = new DispatcherTimer { Interval = UsageInterval };
         _usageTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = RefreshUsageAsync(); };
 
@@ -239,6 +240,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// same --user-data-dir into "bring the existing window forward".</summary>
     public void Launch(ProfileRow row)
     {
+        if (SyncActive)
+        {
+            // Never start a Claude while a sync (possibly Apply) is in progress.
+            row.Error = SyncRefusal;
+            Log.Write($"launch [{row.Name}]: refused (sync in progress)");
+            return;
+        }
         row.Error = null;
         var alias = Paths.AliasExe;
         if (!File.Exists(alias))
@@ -349,63 +357,92 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         ShowFromTray();
         if (_syncDialog is not null) { _syncDialog.Activate(); return; }
+        if (SyncActive) return;
 
-        _previewCts?.Cancel();
-        SyncBusy = false;
-        var dlg = new SyncDialog { Owner = this };
-        dlg.SetZoom(_settings.Zoom);
-        _syncDialog = dlg;
-        dlg.DetailsRequested += lines => OutputWindow.Show(dlg, "Chi tiết đồng bộ", lines);
-
-        var quitter = new GuardedQuitter(
-            launchDirOf: pid => ClaudeProcessScanner.LaunchDirOf(pid, Paths.AppData),
-            tryClose: ClaudeQuitter.TryCloseAsync,
-            forceKill: ClaudeQuitter.ForceKillTree);
-
-        var flow = new SyncFlow(
-            scan: () => quitter.Remember(ClaudeProcessScanner.ScanStrict(Paths.AppData)),
-            tryClose: (pid, timeout) => Task.Run(() => quitter.TryCloseAsync(pid, timeout)),
-            forceKill: quitter.ForceKill,
-            preview: async () =>
-            {
-                var lines = await Task.Run(() => _runner.PreviewAsync(CancellationToken.None));
-                SyncOutput = lines;
-                dlg.Output = lines;
-                return lines;
-            },
-            apply: async () =>
-            {
-                // Last line of defence (global constraint): never Apply while any main Claude runs.
-                var running = await Task.Run(() => ClaudeProcessScanner.ScanStrict(Paths.AppData));
-                if (running.Count > 0)
-                    throw new InvalidOperationException(
-                        $"{string.Join(", ", running.Select(p => NameOf(p.LaunchDir)))} đang mở nên không áp dụng. Không có gì bị thay đổi.");
-                Log.Write("sync apply: start");
-                var lines = await Task.Run(() => _runner.ApplyAsync(CancellationToken.None));
-                Log.Write("sync apply: done");
-                SyncOutput = lines;
-                dlg.Output = lines;
-                return lines;
-            },
-            nameOf: NameOf,
-            ui: dlg);
-
-        Dim.Visibility = Visibility.Visible;
-        dlg.Show();
+        // From here until the end: no launching Claude from this launcher (rows, tray, keyboard),
+        // and the state is always restored, whatever fails.
+        SyncActive = true;
+        SyncDialog? dlg = null;
         try
         {
-            await flow.RunAsync();
+            _previewCts?.Cancel();
+            SyncBusy = false;
+            dlg = new SyncDialog { Owner = this };
+            dlg.SetZoom(_settings.Zoom);
+            _syncDialog = dlg;
+            var d = dlg;
+            dlg.DetailsRequested += lines => OutputWindow.Show(d, "Chi tiết đồng bộ", lines);
+
+            var quitter = new GuardedQuitter(
+                launchDirOf: pid => ClaudeProcessScanner.LaunchDirOf(pid, Paths.AppData),
+                tryClose: ClaudeQuitter.TryCloseAsync,
+                forceKill: ClaudeQuitter.ForceKillTree);
+
+            var flow = new SyncFlow(
+                scan: () => quitter.Remember(ClaudeProcessScanner.ScanStrict(Paths.AppData)),
+                tryClose: (pid, timeout) => Task.Run(() => quitter.TryCloseAsync(pid, timeout)),
+                forceKill: quitter.ForceKill,
+                preview: async () =>
+                {
+                    var lines = await Task.Run(() => _runner.PreviewAsync(CancellationToken.None));
+                    SyncOutput = lines;
+                    d.Output = lines;
+                    return lines;
+                },
+                apply: async () =>
+                {
+                    // Last line of defence (global constraint): never Apply while any main Claude runs.
+                    var running = await Task.Run(() => ClaudeProcessScanner.ScanStrict(Paths.AppData));
+                    if (running.Count > 0)
+                        throw new InvalidOperationException(
+                            $"{string.Join(", ", running.Select(p => NameOf(p.LaunchDir)))} đang mở nên không áp dụng. Không có gì bị thay đổi.");
+                    Log.Write("sync apply: start");
+                    var lines = await Task.Run(() => _runner.ApplyAsync(CancellationToken.None));
+                    Log.Write("sync apply: done");
+                    SyncOutput = lines;
+                    d.Output = lines;
+                    return lines;
+                },
+                nameOf: NameOf,
+                ui: dlg);
+
+            Dim.Visibility = Visibility.Visible;
+            dlg.Show();
+            try
+            {
+                await flow.RunAsync();
+            }
+            finally
+            {
+                dlg.FlowFinished();
+            }
+            await dlg.WaitClosedAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"sync dialog failed: {ex.GetType().Name}");
+            try { dlg?.Close(); } catch { }
         }
         finally
         {
-            dlg.FlowFinished();
+            _syncDialog = null;
+            Dim.Visibility = Visibility.Collapsed;
+            SyncActive = false;
+            foreach (var r in Rows) if (r.Error == SyncRefusal) r.Error = null;
+            _ = ScanRunningAsync();
+            _ = RunPreviewAsync();
         }
-        await dlg.WaitClosedAsync();
-        _syncDialog = null;
-        Dim.Visibility = Visibility.Collapsed;
-        _ = ScanRunningAsync();
-        _ = RunPreviewAsync();
     }
+
+    /// <summary>True while the sync dialog is open (from "Đồng bộ" until it closes). Launching Claude is blocked.</summary>
+    private bool _syncActive;
+    public bool SyncActive
+    {
+        get => _syncActive;
+        private set { if (Set(ref _syncActive, value)) Raise(nameof(CanLaunch)); }
+    }
+    public bool CanLaunch => !_syncActive;
+    private const string SyncRefusal = "Đang đồng bộ, hãy mở Claude sau khi đồng bộ xong.";
 
     // ───────────────────────── identity mask ─────────────────────────
 

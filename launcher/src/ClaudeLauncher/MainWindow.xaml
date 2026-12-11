@@ -88,9 +88,11 @@
 
                         <Grid Grid.Column="3" VerticalAlignment="Center">
                             <Button Content="Mở" Style="{StaticResource SecondaryButton}" MinWidth="72" Click="OnRowAction"
+                                    IsEnabled="{Binding DataContext.CanLaunch, RelativeSource={RelativeSource AncestorType=Window}}"
                                     ToolTip="{Binding ActionTip}"
                                     Visibility="{Binding IsRunning, Converter={StaticResource InvBoolVis}}" />
                             <Button Content="Chuyển" Style="{StaticResource SecondaryButton}" MinWidth="72" Click="OnRowAction"
+                                    IsEnabled="{Binding DataContext.CanLaunch, RelativeSource={RelativeSource AncestorType=Window}}"
                                     ToolTip="{Binding ActionTip}"
                                     Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
                         </Grid>

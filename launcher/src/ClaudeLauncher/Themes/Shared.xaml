@@ -213,10 +213,10 @@
     <!-- Tray menu = Claude dropdown: fill, 1px border, radius 10; items hover radius 6 (global constraints). -->
     <Style x:Key="TrayMenu" TargetType="ContextMenu">
         <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="HasDropShadow" Value="False" />
-        <Setter Property="MinWidth" Value="200" />
+        <Setter Property="MinWidth" Value="170" />
         <Setter Property="UseLayoutRounding" Value="True" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
@@ -226,7 +226,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border CornerRadius="10" Background="{DynamicResource MenuBrush}" BorderThickness="1"
-                            BorderBrush="{DynamicResource MenuBorderBrush}" Padding="4" SnapsToDevicePixels="True">
+                            BorderBrush="{DynamicResource MenuBorderBrush}" Padding="3" SnapsToDevicePixels="True">
                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                     </Border>
                 </ControlTemplate>
@@ -240,7 +240,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Bd" CornerRadius="6" Padding="10,6,12,6" Background="Transparent" SnapsToDevicePixels="True">
+                    <Border x:Name="Bd" CornerRadius="5" Padding="8,4,10,4" Background="Transparent" SnapsToDevicePixels="True">
                         <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -259,7 +259,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
-                    <Rectangle Height="1" Margin="6,4" Fill="{DynamicResource MenuBorderBrush}" SnapsToDevicePixels="True" />
+                    <Rectangle Height="1" Margin="6,3" Fill="{DynamicResource MenuBorderBrush}" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

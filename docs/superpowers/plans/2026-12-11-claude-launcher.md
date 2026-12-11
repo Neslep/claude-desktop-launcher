@@ -261,6 +261,22 @@ launcher/
 - [ ] **Step 4b: Bàn giao cho người dùng** (agent không tự chạy vì phải thoát cả profile chứa phiên): ghi vào báo cáo cuối danh sách kiểm "Đồng bộ khi còn Claude mở → Thoát hết và đồng bộ → xem trước → Áp dụng → INTEGRITY OK; mở lại một Claude, phiên vẫn đủ".
 - [ ] **Step 5:** Commit `feat(launcher): main window, sync flow, tray, single instance`.
 
+### Task 9b: Font Anthropic Sans / Anthropic Serif từ Claude đã cài (người dùng yêu cầu 2026-12-11)
+
+**Files:** Create `Core/Fonts/{AsarReader,Woff2Unpacker,ClaudeFontProvider}.cs`; Modify `src/ClaudeLauncher/App.xaml.cs` (nạp font khi khởi động, thay resource `UiFont`/`SerifFont`); Test `FontTests.cs`
+
+**Interfaces:**
+- Produces:
+  - `static class ClaudePackage { string? RootFolder(); }` — đọc `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\Claude_*` → giá trị `PackageRootFolder` (bản mới nhất nếu nhiều); không có → null. Không gọi `Get-AppxPackage` (chậm).
+  - `static class AsarReader { IReadOnlyList<string> List(string asarPath, string fileNameRegex); byte[] Read(string asarPath, string fileName); }` — header asar: 4 uint32 LE (`4`, headerSize, …, jsonLen) rồi JSON; dữ liệu file ở `8 + headerSize + offset`. Tìm theo tên file (đệ quy `files`).
+  - `static class Woff2Unpacker { byte[] ToOpenType(byte[] woff2); }` — dùng DirectWrite `IDWriteFactory5::UnpackFontFile(DWRITE_CONTAINER_TYPE_WOFF2, …)` (COM interop qua `DWriteCreateFactory`), đọc hết `IDWriteFontFileStream`. Không tự viết bộ giải WOFF2, không thêm gói NuGet.
+  - `static class ClaudeFontProvider { (string? SansPath, string? SerifPath) Ensure(string cacheDir); }` — `cacheDir = %LOCALAPPDATA%\ClaudeLauncher\fonts`; tên file cache chứa phiên bản gói Claude (`AnthropicSans-<ver>.ttf`), có sẵn thì dùng luôn; app.asar ở `<RootFolder>\app\resources\app.asar`; mẫu tên `^AnthropicSans-Roman-Variable-.*\.woff2$`, `^AnthropicSerif-Roman-Variable-.*\.woff2$`. Mọi lỗi → log lý do, trả null tương ứng (app dùng font dự phòng).
+- WPF: `new FontFamily(new Uri(cacheDir + "\\"), "./#Anthropic Sans")` (tên family đọc từ `GlyphTypeface.FamilyNames` của file, không đoán); gán `Application.Current.Resources["UiFont"]`/`["SerifFont"]` trước khi tạo MainWindow; fallback chain giữ `Segoe UI Variable Text, Segoe UI` / Georgia.
+- Ràng buộc: font chỉ đọc từ bản Claude đã cài trên máy người dùng, **không commit, không chép vào repo/dist**. Font variable: WPF dùng instance mặc định; đậm dùng `FontWeight` như thường — ghi lại trong báo cáo nếu đậm trông giả (synthetic).
+- [ ] **Step 1: Failing tests:** `Asar_ListAndRead` (asar tổng hợp nhỏ do test tự tạo: 2 file, đọc đúng bytes); `Unpack_InvalidData_Throws`; `Provider_NoPackage_ReturnsNulls` (RootFolder giả = null). Test thủ công (Manual, bỏ qua mặc định): `Provider_RealClaude_ProducesLoadableTtf` → 2 file TTF, `GlyphTypeface` mở được, in family name.
+- [ ] **Step 2:** FAIL → implement → PASS; chạy Manual test một lần.
+- [ ] **Step 3:** Build, mở launcher, chụp màn hình so với chữ trong Claude Desktop.
+- [ ] **Step 4:** Commit `feat(launcher): use Claude's Anthropic Sans/Serif from the installed app`.
 ### Task 10: Zoom, ghi nhớ cửa sổ, DPI cao (spec 7.6, 7.6b)
 
 **Files:** Modify `MainWindow.xaml(.cs)`, `App.xaml.cs`, `app.manifest`

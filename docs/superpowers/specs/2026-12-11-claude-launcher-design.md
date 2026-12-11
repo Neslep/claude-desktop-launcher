@@ -131,6 +131,9 @@ Bố cục: mockup có A (lưới 2×2) và B (danh sách) — người dùng ch
 - Thanh hạn mức: < 50% xanh, 50–85% cam nhấn, > 85% vàng đậm.
 - Đổi sáng/tối theo theme Windows (`AppsUseLightTheme`), tự cập nhật khi đổi.
 
+- **Font** (người dùng yêu cầu 2026-12-11): dùng **Anthropic Sans** (giao diện) và **Anthropic Serif** (lời chào) lấy từ chính bản Claude Desktop đã cài trên máy (`app.asar`), giải nén WOFF2 → TTF lúc chạy vào `%LOCALAPPDATA%\ClaudeLauncher\fonts`. Không đóng gói hay commit font. Không lấy được → Segoe UI / Georgia.
+- **Bo góc nhẹ** ở mọi bề mặt: nút/ô nhập/dòng 8, menu thả 10, hộp thoại 12, tag hình viên thuốc.
+
 ### 7.2 Profile
 
 - Lưu ở `%LOCALAPPDATA%\ClaudeLauncher\profiles.json`: danh sách `{ name, launchDir, color }`

@@ -16,3 +16,9 @@ ClaudeProfiles/
 .superpowers/
 launcher/**/bin/
 launcher/**/obj/
+
+# Fonts unpacked from the installed Claude at runtime - never commit
+*.ttf
+*.otf
+*.woff
+*.woff2

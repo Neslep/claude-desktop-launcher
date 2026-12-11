@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Windows;
 using ClaudeLauncher.Core;
+using ClaudeLauncher.Core.Fonts;
 using ClaudeLauncher.Core.Logging;
 using ClaudeLauncher.Core.Profiles;
 using ClaudeLauncher.Core.Sync;
@@ -46,6 +47,12 @@ public partial class App : System.Windows.Application
         var themeIdx = Array.FindIndex(args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
         ThemeManager.Init(this, themeIdx >= 0 && themeIdx + 1 < args.Length ? args[themeIdx + 1] : null);
 
+        // Claude's own fonts: apply before the window if ready within ~300 ms (cache hit), else swap in later.
+        var fontTask = Task.Run(LoadFonts);
+        if (fontTask.Wait(FontWaitMs)) ApplyFonts(fontTask.Result);
+        else fontTask.ContinueWith(t => Dispatcher.BeginInvoke(() => ApplyFonts(t.Result)),
+                                   TaskContinuationOptions.OnlyOnRanToCompletion);
+
         Log.Write("launcher start");
         var win = new MainWindow();
         MainWindow = win;
@@ -53,6 +60,49 @@ public partial class App : System.Windows.Application
         win.Tray = _tray;
         win.Show();
         _instance.Listen(() => Dispatcher.BeginInvoke(win.ShowFromTray));
+    }
+
+    private const int FontWaitMs = 300;
+    private const string SansFallback = "Segoe UI Variable Text, Segoe UI";
+    private const string SerifFallback = "Georgia";
+
+    private sealed record FontSet(string? SansPath, string? SansFamily, string? SerifPath, string? SerifFamily);
+
+    /// <summary>Unpacks (or reuses the cached) Anthropic Sans/Serif from the installed Claude and reads the family
+    /// names WPF resolves them under. Never throws; a missing font stays null (fallback fonts).</summary>
+    private static FontSet LoadFonts()
+    {
+        try
+        {
+            var (sans, serif) = ClaudeFontProvider.Ensure(ClaudeFontProvider.DefaultCacheDir);
+            var set = new FontSet(sans, sans is null ? null : FontInfo.FamilyName(sans),
+                                  serif, serif is null ? null : FontInfo.FamilyName(serif));
+            if (sans is not null && set.SansFamily is null) Log.Write("fonts: sans file did not resolve in WPF");
+            if (serif is not null && set.SerifFamily is null) Log.Write("fonts: serif file did not resolve in WPF");
+            return set;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"fonts: load failed: {ex.GetType().Name}");
+            return new FontSet(null, null, null, null);
+        }
+    }
+
+    /// <summary>Overrides the theme's <c>UiFont</c>/<c>SerifFont</c> (the root dictionary beats the merged theme dictionaries).</summary>
+    private void ApplyFonts(FontSet f)
+    {
+        try
+        {
+            if (f.SansPath is not null && f.SansFamily is not null)
+                Resources["UiFont"] = FontInfo.Build(f.SansPath, f.SansFamily, SansFallback);
+            if (f.SerifPath is not null && f.SerifFamily is not null)
+                Resources["SerifFont"] = FontInfo.Build(f.SerifPath, f.SerifFamily, SerifFallback);
+            Log.Write($"fonts: ui={f.SansFamily ?? "fallback"} serif={f.SerifFamily ?? "fallback"}");
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"fonts: apply failed: {ex.GetType().Name}");
+        }
     }
 
     /// <summary>Tray "Thoát": tear down and leave.</summary>
@@ -111,6 +161,9 @@ public partial class App : System.Windows.Application
                 Log.Write($"probe usage {p.Name}: error {ex.GetType().Name}");
             }
         }
+
+        var fonts = LoadFonts();
+        Log.Write($"probe fonts: sans={(fonts.SansFamily is null ? "fallback" : "ok")} serif={(fonts.SerifFamily is null ? "fallback" : "ok")}");
 
         var syncOk = false;
         try

@@ -153,6 +153,28 @@ Bố cục: mockup có A (lưới 2×2) và B (danh sách) — người dùng ch
   chưa từng có số → "chưa đọc được hạn mức · mở Claude này một lần". Ghi lý do vào log.
 - Token chỉ nằm trong bộ nhớ trong lúc gọi API, rồi bỏ.
 
+### 7.3b Gói tài khoản *(người dùng yêu cầu 2026-12-11)*
+
+- Mỗi dòng có **badge gói** cạnh tên (ví dụ `Ultra`, `Pro`) — người dùng muốn nhìn ra gói của
+  từng profile.
+- Nguồn: cùng lệnh `GET /api/oauth/profile` đã gọi để lấy email (không gọi thêm).
+  Đã kiểm 2026-12-11 trên máy này:
+  - `organization.plan_display_label` = `"Ultra plan"` (Claude 2/3/4) → hiện `Ultra`
+    (bỏ hậu tố ` plan`).
+  - Không có nhãn → suy từ `organization.organization_type`: `claude_pro` → `Pro`,
+    `claude_max` → `Max`, khác → để trống badge. (Claude 1: `claude_pro`, không có nhãn → `Pro`.)
+  - `organization.subscription_status` ≠ `active` (Claude 1 đang `canceled`) → badge thêm
+    chữ nhỏ `đã huỷ`, màu phụ.
+- Lưu `plan`, `planStatus` vào cache hạn mức như email; không đọc được → giữ giá trị cache.
+
+### 7.3c Ẩn thông tin tài khoản *(người dùng yêu cầu 2026-12-11)*
+
+- Nút **con mắt** cạnh dòng phụ ở đầu cửa sổ, kiểu "ẩn số dư" của app ngân hàng.
+- Bật ẩn: **email** hiện thành `••••••••@•••••` và **tên tài khoản** (nếu có hiển thị) thành
+  `••••••`. Tên profile (`Claude 1`…), badge gói, % hạn mức vẫn hiện.
+- Áp dụng cả menu khay và tooltip. Trạng thái ẩn/hiện được **ghi nhớ** (settings.json).
+  Mặc định: hiện.
+
 ### 7.4 Đồng bộ
 
 - Khi mở launcher: chạy xem trước (chỉ đọc) ở nền → thanh đồng bộ hiện

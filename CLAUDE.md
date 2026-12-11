@@ -93,7 +93,7 @@ weaken:
 
 - **PowerShell** is the primary language. Keep scripts dependency-free — only
   built-in cmdlets and `WScript.Shell` COM. The only optional external piece is
-  `ps2exe` in `Build-Exe.ps1`.
+  `ps2exe` in `Build-Exe.ps1`. (Except `launcher/`, see below.)
 - Scripts must run **without admin rights**.
 - Keep everything **idempotent**: re-running `Setup.ps1` should just refresh.
 - Resolve user paths via `$env:USERPROFILE`, `$env:APPDATA`, and

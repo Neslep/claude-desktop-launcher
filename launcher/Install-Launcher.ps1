@@ -8,7 +8,7 @@
     icon embedded in the installed exe (stable path, survives Claude updates).
 
     Safe to re-run (idempotent). If the installed launcher is currently running the script
-    stops with a message and does not kill it - quit the launcher (tray icon > Thoat) first.
+    stops with a message and does not kill it - quit the launcher (tray icon menu, Exit item) first.
     Never touches Claude Desktop, other shortcuts, or any other file. No admin rights needed.
 .PARAMETER SourceExe
     The built exe to install. Default: <repo>\dist\ClaudeLauncher.exe.
@@ -29,7 +29,16 @@ if (-not $SourceExe) {
     $SourceExe = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\ClaudeLauncher.exe'
 }
 if (-not (Test-Path -LiteralPath $SourceExe)) {
-    Write-Error "Built exe not found: $SourceExe`nRun launcher\Build-Launcher.ps1 first."
+    Write-Host "Built exe not found: $SourceExe"
+    Write-Host "Run launcher\Build-Launcher.ps1 first."
+    exit 1
+}
+
+# dist\ClaudeLauncher.exe is also the output name of scripts\Build-Exe.ps1 (ps2exe wrapper): make sure it is the WPF launcher.
+$product = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $SourceExe).Path).ProductName
+if ($product -ne 'Claude Launcher') {
+    Write-Host "$SourceExe is not the WPF launcher (ProductName: '$product')."
+    Write-Host 'Run launcher\Build-Launcher.ps1 to build it, then run this script again.'
     exit 1
 }
 
@@ -40,7 +49,7 @@ $running = @(Get-Process -Name 'ClaudeLauncher' -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and ($_.Path -ieq $targetExe) })
 if ($running.Count -gt 0) {
     Write-Host "Claude Launcher is running (pid $($running.Id -join ', ')) from $targetExe."
-    Write-Host 'Quit it first (tray icon > Thoat), then run this script again.'
+    Write-Host 'Quit it first (tray icon menu, Exit item), then run this script again.'
     exit 2
 }
 

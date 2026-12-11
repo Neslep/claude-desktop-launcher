@@ -10,6 +10,9 @@
     <RootNamespace>ClaudeLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\launcher.ico</ApplicationIcon>
+    <Product>Claude Launcher</Product>
+    <AssemblyTitle>Claude Launcher (WPF)</AssemblyTitle>
+    <Description>Claude Launcher (WPF)</Description>
     <!-- WFAC010 targets WinForms apps; this is a WPF app, so PerMonitorV2 belongs in app.manifest (spec 7.6b). -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>

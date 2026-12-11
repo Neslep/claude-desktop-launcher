@@ -195,14 +195,14 @@ powershell -NoProfile -File launcher\Install-Launcher.ps1   # copy to bin\ + des
 `Install-Launcher.ps1` copies the exe to `%USERPROFILE%\ClaudeProfiles\bin\ClaudeLauncher.exe` and
 creates one `Claude Launcher.lnk` on the Desktop (icon = the exe's embedded icon). It is safe to
 re-run. If the installed launcher is running it stops and asks you to quit it first (tray icon >
-Thoat). Note that `Build-Exe.ps1` (ps2exe) also writes `dist\ClaudeLauncher.exe`; build the
+Thoát). `Install-Launcher.ps1` refuses any exe whose product name is not "Claude Launcher", so the ps2exe wrapper from `Build-Exe.ps1` (which also writes `dist\ClaudeLauncher.exe`) cannot be installed by mistake; build the
 launcher with `Build-Launcher.ps1` before installing.
 
 ### First run
 
 Start **Claude Launcher** from the Desktop. It reads your existing profile folders, lists them with
 usage, and opens a profile with one click. Closing the window hides it to the tray; tray menu >
-**Thoat** quits.
+**Thoát** quits.
 
 ### Fonts
 
@@ -240,18 +240,18 @@ Quit it, then delete `%USERPROFILE%\ClaudeProfiles\bin\ClaudeLauncher.exe`, the 
 
 Session sync (this quits all Claude, so save your work first):
 
-1. Open the launcher > **Dong bo** with at least one Claude open; the dialog lists exactly those profiles.
-2. Click **Thoat het va dong bo**: every Claude quits within seconds (if one does not, a force-quit prompt appears).
-3. Check the preview summary (counts, deleted/conflicting titles) > **Ap dung**.
+1. Open the launcher > **Đồng bộ** with at least one Claude open; the dialog lists exactly those profiles.
+2. Click **Thoát hết và đồng bộ**: every Claude quits within seconds (if one does not, a force-quit prompt appears).
+3. Check the preview summary (counts, deleted/conflicting titles) > **Áp dụng**.
 4. The result must read **INTEGRITY OK** with the backup folder; on WARNING, note the backup path and report it.
-5. Reopen a Claude from the launcher: its session list is complete and the sync bar says "Da khop".
+5. Reopen a Claude from the launcher: its session list is complete and the sync bar says "Đã khớp".
 
 Window, DPI and tray:
 
 1. Frame: four 12 px rounded corners, 1 px grey border, no specks; caption-button hover states.
 2. Title bar: drag, double-click maximize/restore, Alt+Space menu, Aero Snap / Win+Arrow.
 3. Maximized does not cover the taskbar; title text and close button fully visible.
-4. Zoom via Ctrl +/-/0, numpad +/-, Ctrl+wheel; close to tray, **Thoat**, restart: zoom, size,
+4. Zoom via Ctrl +/-/0, numpad +/-, Ctrl+wheel; close to tray, **Thoát**, restart: zoom, size,
    position and maximized state return.
 5. **Tray click-away (least tested):** right-click the tray icon; the menu is rounded and appears
    by the cursor; clicking elsewhere or Esc closes it; profile items are disabled while the sync

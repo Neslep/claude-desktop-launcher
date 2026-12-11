@@ -5,7 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace ClaudeLauncher.Core.Usage;
 
-public record TokenEntry(string AccessToken, string AccountUuid, long ExpiresAtMs);
+public record TokenEntry(string AccessToken, string AccountUuid, long ExpiresAtMs)
+{
+    /// <summary>Redacts the access token so it never leaks via logs/debug output.</summary>
+    public override string ToString() =>
+        $"TokenEntry {{ AccountUuid = {AccountUuid}, ExpiresAtMs = {ExpiresAtMs}, AccessToken = *** }}";
+}
 
 /// <summary>Parses Claude Desktop's decrypted oauth:tokenCacheV2. Read-only; never logs or persists tokens.</summary>
 public static class TokenCacheParser

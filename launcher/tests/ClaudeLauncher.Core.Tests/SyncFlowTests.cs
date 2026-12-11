@@ -1,0 +1,217 @@
+using ClaudeLauncher.Core.Processes;
+using ClaudeLauncher.Core.Sync;
+using Xunit;
+
+namespace ClaudeLauncher.Core.Tests;
+
+public class SyncFlowTests
+{
+    private static readonly string[] InSyncPreview =
+    {
+        "=== PLAN for A\\x : add 0, update 0, delete 0, conflicts 0 ===",
+        "REPORT ONLY - nothing was changed.",
+    };
+
+    private static readonly string[] ChangesPreview =
+    {
+        "=== PLAN for A\\x : add 1, update 0, delete 1, conflicts 0 ===",
+        "  ADD    Phiên mới  [scratch -> This computer]",
+        "  DELETE Phiên cũ",
+        "REPORT ONLY - nothing was changed.",
+    };
+
+    private static readonly string[] ApplyOutput =
+    {
+        "Applied.",
+        "INTEGRITY OK",
+        "  Backups: C:\\backups\\2026-12-11",
+    };
+
+    private sealed class FakeUi : ISyncUi
+    {
+        public bool QuitAnswer = true;
+        public bool ForceAnswer = true;
+        public bool ApplyAnswer = true;
+        public readonly List<string> Calls = new();
+        public IReadOnlyList<string>? QuitNames;
+        public SyncPlan? ShownPlan;
+        public SyncApplyResult? Result;
+        public string? Error;
+        public Action? OnConfirmApply;
+
+        public Task<bool> ConfirmQuitAsync(IReadOnlyList<string> runningNames)
+        {
+            Calls.Add("ConfirmQuit"); QuitNames = runningNames; return Task.FromResult(QuitAnswer);
+        }
+        public Task<bool> ConfirmForceAsync(string name) { Calls.Add("ConfirmForce:" + name); return Task.FromResult(ForceAnswer); }
+        public Task<bool> ConfirmApplyAsync(SyncPlan plan) { Calls.Add("ConfirmApply"); ShownPlan = plan; OnConfirmApply?.Invoke(); return Task.FromResult(ApplyAnswer); }
+        public void ShowInSync() => Calls.Add("InSync");
+        public void ShowResult(SyncApplyResult r) { Calls.Add("Result"); Result = r; }
+        public void ShowError(string message) { Calls.Add("Error"); Error = message; }
+    }
+
+    private sealed class Harness
+    {
+        public readonly FakeUi Ui = new();
+        public List<ClaudeProc> Running = new();
+        public bool CloseSucceeds = true;
+        public bool KillSucceeds = true;
+        public string[] Preview = ChangesPreview;
+        public int ApplyCalls;
+        public int PreviewCalls;
+        public readonly List<int> Closed = new();
+        public readonly List<int> Killed = new();
+
+        public SyncFlow Build() => new(
+            scan: () => Running.ToList(),
+            tryClose: (pid, timeout) =>
+            {
+                Assert.Equal(TimeSpan.FromSeconds(15), timeout);
+                Closed.Add(pid);
+                if (CloseSucceeds) Running.RemoveAll(p => p.Pid == pid);
+                return Task.FromResult(CloseSucceeds);
+            },
+            forceKill: pid =>
+            {
+                Killed.Add(pid);
+                if (KillSucceeds) Running.RemoveAll(p => p.Pid == pid);
+            },
+            preview: () => { PreviewCalls++; return Task.FromResult<IReadOnlyList<string>>(Preview); },
+            apply: () => { ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: dir => dir.EndsWith("Acc4") ? "Claude 4" : "Claude 1",
+            ui: Ui);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ClaudeStillRunning_DoesNotApply()
+    {
+        var h = new Harness { CloseSucceeds = false };
+        h.Ui.ForceAnswer = false;
+        h.Running.Add(new ClaudeProc(42, @"C:\x\Acc4"));
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { 42 }, h.Closed);
+        Assert.Contains("ConfirmForce:Claude 4", h.Ui.Calls);
+        Assert.Empty(h.Killed);
+        Assert.Equal(0, h.PreviewCalls);
+        Assert.Equal(0, h.ApplyCalls);
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ForceKillLeavesProcess_ShowsErrorAndDoesNotApply()
+    {
+        var h = new Harness { CloseSucceeds = false, KillSucceeds = false };
+        h.Running.Add(new ClaudeProc(42, @"C:\x\Acc4"));
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { 42 }, h.Killed);
+        Assert.Equal(0, h.ApplyCalls);
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task SyncFlow_UserDeclinesQuit_DoesNotApply()
+    {
+        var h = new Harness();
+        h.Ui.QuitAnswer = false;
+        h.Running.Add(new ClaudeProc(1, @"C:\x\Claude"));
+        h.Running.Add(new ClaudeProc(4, @"C:\x\Acc4"));
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { "Claude 1", "Claude 4" }, h.Ui.QuitNames);
+        Assert.Empty(h.Closed);
+        Assert.Empty(h.Killed);
+        Assert.Equal(0, h.PreviewCalls);
+        Assert.Equal(0, h.ApplyCalls);
+        Assert.Equal(new[] { "ConfirmQuit" }, h.Ui.Calls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_InSync_DoesNotAskApply()
+    {
+        var h = new Harness { Preview = InSyncPreview };
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { "InSync" }, h.Ui.Calls);
+        Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_HappyPath_AppliesAndShowsResult()
+    {
+        var h = new Harness();
+        h.Running.Add(new ClaudeProc(4, @"C:\x\Acc4"));
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { 4 }, h.Closed);
+        Assert.Equal(new[] { "ConfirmQuit", "ConfirmApply", "Result" }, h.Ui.Calls);
+        Assert.Equal(2, h.Ui.ShownPlan!.TotalChanges);
+        Assert.Equal(new[] { "Phiên cũ" }, h.Ui.ShownPlan.DeletedTitles);
+        Assert.Equal(1, h.ApplyCalls);
+        Assert.True(h.Ui.Result!.IntegrityOk);
+        Assert.Equal(@"C:\backups\2026-12-11", h.Ui.Result.BackupPath);
+    }
+
+    [Fact]
+    public async Task SyncFlow_UserDeclinesApply_DoesNotApply()
+    {
+        var h = new Harness();
+        h.Ui.ApplyAnswer = false;
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { "ConfirmApply" }, h.Ui.Calls);
+        Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_ClaudeReopenedBeforeApply_DoesNotApply()
+    {
+        var h = new Harness();
+        h.Ui.OnConfirmApply = () => h.Running.Add(new ClaudeProc(7, @"C:\x\Claude"));
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(0, h.ApplyCalls);
+        Assert.Equal("Error", h.Ui.Calls[^1]);
+        Assert.Contains("Claude 1", h.Ui.Error);
+    }
+
+    [Fact]
+    public async Task SyncFlow_PreviewParseError_ShowsError()
+    {
+        var h = new Harness { Preview = new[] { "garbage", "no plan here" } };
+
+        await h.Build().RunAsync();
+
+        Assert.Equal(new[] { "Error" }, h.Ui.Calls);
+        Assert.False(string.IsNullOrWhiteSpace(h.Ui.Error));
+        Assert.Equal(0, h.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task SyncFlow_PreviewThrows_ShowsError()
+    {
+        var h = new Harness();
+        var flow = new SyncFlow(
+            scan: () => Array.Empty<ClaudeProc>(),
+            tryClose: (_, _) => Task.FromResult(true),
+            forceKill: _ => { },
+            preview: () => throw new InvalidOperationException("boom"),
+            apply: () => { h.ApplyCalls++; return Task.FromResult<IReadOnlyList<string>>(ApplyOutput); },
+            nameOf: d => d,
+            ui: h.Ui);
+
+        await flow.RunAsync();
+
+        Assert.Equal(new[] { "Error" }, h.Ui.Calls);
+        Assert.Contains("boom", h.Ui.Error);
+        Assert.Equal(0, h.ApplyCalls);
+    }
+}

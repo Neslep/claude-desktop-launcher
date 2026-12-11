@@ -9,7 +9,16 @@
     <AssemblyName>ClaudeLauncher</AssemblyName>
     <RootNamespace>ClaudeLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\launcher.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- WinForms is only used for the tray NotifyIcon; keep its names out of the global scope. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\launcher.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ClaudeLauncher.Core\ClaudeLauncher.Core.csproj" />
   </ItemGroup>

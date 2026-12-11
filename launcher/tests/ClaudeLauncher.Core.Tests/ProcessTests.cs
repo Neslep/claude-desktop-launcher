@@ -20,6 +20,19 @@ public class ProcessTests
     }
 
     [Fact]
+    public void ParseMain_StartedThroughAlias_IsMain()
+    {
+        // Process.Start(alias) → WMI reports the alias as ExecutablePath (seen 2026-12-11).
+        const string alias = @"C:\U\AppData\Local\Microsoft\WindowsApps\claude-desktop.exe";
+        var p = ClaudeProcessScanner.ParseMain(5, alias,
+            "\"" + alias + "\" --user-data-dir=\"C:\\U\\AppData\\Roaming\\Personal\"", AppData);
+        Assert.NotNull(p);
+        Assert.Equal(@"C:\U\AppData\Roaming\Personal", p!.LaunchDir);
+
+        Assert.Null(ClaudeProcessScanner.ParseMain(6, alias, "\"" + alias + "\" --type=gpu-process", AppData));
+    }
+
+    [Fact]
     public void ParseMain_Renderer_IsNull()
     {
         var p = ClaudeProcessScanner.ParseMain(1, Exe,

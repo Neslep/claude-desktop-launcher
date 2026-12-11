@@ -5,19 +5,66 @@ using ClaudeLauncher.Core.Logging;
 using ClaudeLauncher.Core.Profiles;
 using ClaudeLauncher.Core.Sync;
 using ClaudeLauncher.Core.Usage;
+using ClaudeLauncher.Tray;
 
 namespace ClaudeLauncher;
 
 public partial class App : System.Windows.Application
 {
+    private SingleInstance? _instance;
+    private TrayIcon? _tray;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (e.Args.Contains("--probe", StringComparer.OrdinalIgnoreCase))
         {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _ = RunProbeAndExitAsync();
+            return;
         }
+        StartGui(e.Args);
+    }
+
+    /// <summary>Normal start: single instance, theme, main window (created here, never via StartupUri), tray.</summary>
+    private void StartGui(string[] args)
+    {
+        _instance = SingleInstance.TryAcquire();
+        if (_instance is null)
+        {
+            SingleInstance.SignalExisting();
+            Shutdown(0);
+            return;
+        }
+
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            Log.Write($"unhandled UI exception: {ev.Exception.GetType().Name}: {ev.Exception.Message.Split('\n')[0]}");
+            ev.Handled = true;
+        };
+
+        var themeIdx = Array.FindIndex(args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
+        ThemeManager.Init(this, themeIdx >= 0 && themeIdx + 1 < args.Length ? args[themeIdx + 1] : null);
+
+        Log.Write("launcher start");
+        var win = new MainWindow();
+        MainWindow = win;
+        _tray = new TrayIcon(win);
+        win.Tray = _tray;
+        win.Show();
+        _instance.Listen(() => Dispatcher.BeginInvoke(win.ShowFromTray));
+    }
+
+    /// <summary>Tray "Thoát": tear down and leave.</summary>
+    public void ExitApp()
+    {
+        Log.Write("launcher exit");
+        _tray?.Dispose();
+        _tray = null;
+        ThemeManager.Shutdown();
+        _instance?.Dispose();
+        _instance = null;
+        Shutdown(0);
     }
 
     /// <summary>Endpoint-protection check: decrypt tokens, call api.anthropic.com, run the sync preview.

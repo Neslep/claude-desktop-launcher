@@ -17,8 +17,12 @@ public static class ClaudeProcessScanner
     public static ClaudeProc? ParseMain(int pid, string? exePath, string? cmdLine, string appData)
     {
         if (string.IsNullOrEmpty(exePath) || cmdLine is null) return null;
-        if (exePath.IndexOf(@"\WindowsApps\Claude_", StringComparison.OrdinalIgnoreCase) < 0) return null;
-        if (!exePath.EndsWith(@"\Claude.exe", StringComparison.OrdinalIgnoreCase)) return null;
+        // Started from a shortcut → the versioned package exe; started by Process.Start on the
+        // execution alias (the launcher's Mở) → WMI reports the alias path itself.
+        var packaged = exePath.IndexOf(@"\WindowsApps\Claude_", StringComparison.OrdinalIgnoreCase) >= 0
+                       && exePath.EndsWith(@"\Claude.exe", StringComparison.OrdinalIgnoreCase);
+        var viaAlias = exePath.EndsWith(@"\Microsoft\WindowsApps\claude-desktop.exe", StringComparison.OrdinalIgnoreCase);
+        if (!packaged && !viaAlias) return null;
         if (cmdLine.Contains("--type=", StringComparison.OrdinalIgnoreCase)) return null;
 
         var dir = ProfileImporter.ParseUserDataDir(cmdLine) ?? Path.Combine(appData, "Claude");

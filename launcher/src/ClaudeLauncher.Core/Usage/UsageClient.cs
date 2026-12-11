@@ -33,7 +33,18 @@ public class UsageClient
     /// <summary>Throws on usage failure; profile failure only yields null email/plan.</summary>
     public async Task<UsageReading> ReadAsync(TokenEntry t, CancellationToken ct)
     {
-        var usageJson = await GetAsync(UsageUrl, t.AccessToken, ct).ConfigureAwait(false);
+        string usageJson;
+        try { usageJson = await GetAsync(UsageUrl, t.AccessToken, ct).ConfigureAwait(false); }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            // The usage endpoint rate-limits (also for revoked tokens), which would hide a sign-out forever.
+            // The profile endpoint tells: 401 there = signed out; anything else = really just rate-limited.
+            try { await GetAsync(ProfileUrl, t.AccessToken, ct).ConfigureAwait(false); }
+            catch (HttpRequestException p) when (p.StatusCode == System.Net.HttpStatusCode.Unauthorized) { throw p; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { /* keep the 429 */ }
+            throw;
+        }
         var (pct, resetsAt) = ParseUsage(usageJson);
 
         AccountProfile profile = new(null, null);

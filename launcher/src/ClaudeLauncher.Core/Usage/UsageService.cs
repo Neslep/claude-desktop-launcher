@@ -97,7 +97,9 @@ public class UsageService
     {
         Log.Write($"usage [{p.Name}]: {reason}");
         var cached = GetCached(p);
-        if (cached is not null && !cached.SignedOut) Store(p.LaunchDir, cached = cached with { SignedOut = true });
+        // Forget who was signed in: the row goes blank until the next sign-in is read.
+        if (cached is not null && (!cached.SignedOut || cached.Email is not null || cached.Plan is not null))
+            Store(p.LaunchDir, cached = cached with { SignedOut = true, Email = null, Plan = null });
         return new ProfileUsage(UsageStatus.SignedOut, cached, reason);
     }
 

@@ -56,7 +56,7 @@
                                 </Border>
                             </StackPanel>
                             <TextBlock Margin="0,2,0,0" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding DetailLine}" />
+                                       Text="{Binding DetailLine}" Visibility="{Binding HasDetailLine, Converter={StaticResource BoolVis}}" />
                             <TextBlock Margin="0,3,0,0" FontSize="13" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
                                        Text="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
@@ -169,19 +169,10 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
         
-                    <!-- greeting -->
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
-                        <!-- ✳ spark as vector (font-independent, crisp at any DPI) -->
-                        <Path Width="24" Height="24" VerticalAlignment="Center" Margin="0,2,12,0" Stretch="None"
-                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Data="M 12,2 L 12,22 M 2,12 L 22,12 M 4.9,4.9 L 19.1,19.1 M 19.1,4.9 L 4.9,19.1"
-                              AutomationProperties.Name="✳" />
-                        <TextBlock Text="Chào bạn, mở Claude nào?" FontFamily="{DynamicResource SerifFont}" FontSize="29"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-        
+                    <!-- (row 0 intentionally empty: the greeting was removed at the user's request) -->
+
                     <!-- sub line + refresh + eye -->
-                    <DockPanel Grid.Row="1" Margin="0,2,0,14" LastChildFill="False">
+                    <DockPanel Grid.Row="1" Margin="0,6,0,14" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="{Binding SubText}" Foreground="{DynamicResource MutedBrush}"
                                    VerticalAlignment="Center" />
                         <Path DockPanel.Dock="Left" Style="{StaticResource Spinner}" Width="12" Height="12" Margin="8,0,0,0"

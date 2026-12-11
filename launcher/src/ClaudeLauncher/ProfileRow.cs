@@ -71,7 +71,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
 
     private void RaiseUsage() => Raise(nameof(HasUsage), nameof(PctText), nameof(ResetText), nameof(UsedWidth),
         nameof(RestWidth), nameof(Level), nameof(DetailText), nameof(StaleText), nameof(HasStale), nameof(DetailLine), nameof(Plan), nameof(HasPlan),
-        nameof(IsSignedOut));
+        nameof(IsSignedOut), nameof(HasDetailLine));
 
     /// <summary>The API rejected this profile's token: hide the old numbers, say so, keep email/plan.</summary>
     public bool IsSignedOut => _status == UsageStatus.SignedOut || (_status is null && _reading?.SignedOut == true);
@@ -82,7 +82,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
     public GridLength UsedWidth => new(Pct, GridUnitType.Star);
     public GridLength RestWidth => new(100 - Pct, GridUnitType.Star);
     public string Level => UsageFormat.Level(Pct).ToString();
-    public string? Plan => string.IsNullOrWhiteSpace(_reading?.Plan) ? null : _reading!.Plan;
+    public string? Plan => IsSignedOut || string.IsNullOrWhiteSpace(_reading?.Plan) ? null : _reading!.Plan;
     public bool HasPlan => Plan is not null;
 
     /// <summary>Email (masked when hidden) or the "never read" hint.</summary>
@@ -90,7 +90,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
     {
         get
         {
-            if (_reading is null && IsSignedOut) return "";
+            if (IsSignedOut) return ""; // signed out = blank, never the previous account
             if (_reading is null)
                 return _status is null ? "đang đọc hạn mức…" : "chưa đọc được hạn mức · mở Claude này một lần";
             var email = _reading.Email;
@@ -103,6 +103,7 @@ public sealed class ProfileRow : INotifyPropertyChanged
 
     /// <summary>Second line of the row: email/hint, then the stale note when the numbers are old.</summary>
     public string DetailLine => string.Join(" · ", new[] { DetailText, StaleText }.Where(s => s.Length > 0));
+    public bool HasDetailLine => DetailLine.Length > 0;
 
     public string ActionText => _isRunning ? "Chuyển" : "Mở";
     public bool IsPrimaryAction => !_isRunning;
@@ -113,9 +114,9 @@ public sealed class ProfileRow : INotifyPropertyChanged
     {
         get
         {
-            var email = _reading?.Email;
+            var email = IsSignedOut ? null : _reading?.Email;
             var who = string.IsNullOrEmpty(email) ? "" : "  ·  " + IdentityMask.Email(email, _hideIdentity);
-            if (IsSignedOut) who += "  ·  đã đăng xuất";
+            if (IsSignedOut) who = "  ·  đã đăng xuất";
             return (_isRunning ? "● " : "") + Name + who;
         }
     }

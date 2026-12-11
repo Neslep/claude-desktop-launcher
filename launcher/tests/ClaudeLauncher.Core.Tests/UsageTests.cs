@@ -224,8 +224,33 @@ public class UsageTests : IDisposable
         var r = await Service(h, cachePath).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
 
         Assert.Equal(UsageStatus.SignedOut, r.Status);
-        Assert.Equal(cached with { SignedOut = true }, r.Reading); // email/plan stay visible; the UI hides the numbers
+        Assert.Equal(cached with { SignedOut = true, Email = null, Plan = null }, r.Reading); // old account forgotten
         Assert.True(UsageCache.Load(cachePath)[dir].SignedOut);       // remembered across restarts
+    }
+
+    [Fact]
+    public async Task Refresh_Usage429_Profile401_IsSignedOut()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var h = new FakeHandler(req => new HttpResponseMessage(req.RequestUri!.AbsolutePath == "/api/oauth/usage"
+            ? HttpStatusCode.TooManyRequests : HttpStatusCode.Unauthorized));
+
+        var r = await Service(h, Path.Combine(_tmp, "usage-cache.json")).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.SignedOut, r.Status);
+    }
+
+    [Fact]
+    public async Task Refresh_Usage429_ProfileOk_IsJustRateLimited()
+    {
+        var dir = MakeDataDir("Acc1", "tok-SECRET-1");
+        var h = new FakeHandler(req => req.RequestUri!.AbsolutePath == "/api/oauth/usage"
+            ? new HttpResponseMessage(HttpStatusCode.TooManyRequests) : Json("{}"));
+
+        var r = await Service(h, Path.Combine(_tmp, "usage-cache.json")).RefreshAsync(new ProfileConfig("Claude 1", dir, "#C96442"), CancellationToken.None);
+
+        Assert.Equal(UsageStatus.Unavailable, r.Status);
+        Assert.Contains("429", r.Reason);
     }
 
     [Fact]
